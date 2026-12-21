@@ -405,6 +405,15 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(locked.text, /此链接受密码保护/);
     assert.equal(locked.text.includes('secret'), false);
 
+    // 解锁路径放宽 Origin 校验，其他写接口仍必须拒绝非法来源。
+    const csrf = await rawRequest(
+      'POST',
+      baseUrl + '/generate',
+      { 'Content-Type': 'application/json', Origin: 'null' },
+      JSON.stringify({ type: 'code', code: '<html><body>csrf</body></html>' })
+    );
+    assert.equal(csrf.status, 403);
+
     const wrong = await rawRequest(
       'POST',
       baseUrl + '/p/' + code,
@@ -417,7 +426,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const ok = await rawRequest(
       'POST',
       baseUrl + '/p/' + code,
-      { 'Content-Type': 'application/x-www-form-urlencoded' },
+      { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null' },
       'password=' + encodeURIComponent(gen.json.password)
     );
     assert.equal(ok.status, 303);
@@ -695,7 +704,7 @@ test('预览独立域名隔离', async (t) => {
     const ok = await rawRequest(
       'POST',
       `${baseUrl}/p/${code2}`,
-      { Host: previewHost, 'Content-Type': 'application/x-www-form-urlencoded' },
+      { Host: previewHost, 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'null' },
       'password=' + encodeURIComponent(g.json.password)
     );
     assert.equal(ok.status, 303);

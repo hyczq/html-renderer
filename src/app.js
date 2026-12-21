@@ -204,10 +204,9 @@ function createServer() {
           return servePreview(req, res, previewMatch[1], true);
         }
         // 预览域只额外接受“解锁密码”这一种 POST，不暴露任何账号或写入 API。
+        // 解锁本身由链接密码鉴权；部分浏览器/隐私模式会发送 Origin: null，
+        // 不能因为 Origin 检查把正确的解锁请求挡掉。
         if (req.method === 'POST' && previewMatch) {
-          if (!sameOrigin(req)) {
-            return sendJson(res, { success: false, error: '非法请求来源' }, 403);
-          }
           return handleUnlock(req, res, previewMatch[1], true);
         }
         if (isGet) return sendNotFound(req, res, true);
@@ -273,9 +272,8 @@ function createServer() {
       }
 
       if (req.method === 'POST') {
-        if (!sameOrigin(req)) {
-          return sendJson(res, { success: false, error: '非法请求来源' }, 403);
-        }
+        // 解锁表单按链接密码鉴权（见 handleUnlock），不依赖 Origin，
+        // 以兼容发送 Origin: null 的浏览器/隐私模式。
         if (previewMatch) {
           if (config.PREVIEW_ORIGIN) {
             return sendRedirect(
@@ -285,6 +283,9 @@ function createServer() {
             );
           }
           return handleUnlock(req, res, previewMatch[1], false);
+        }
+        if (!sameOrigin(req)) {
+          return sendJson(res, { success: false, error: '非法请求来源' }, 403);
         }
         if (pathname === '/generate') {
           let aid = auth.anonIdFrom(req);
