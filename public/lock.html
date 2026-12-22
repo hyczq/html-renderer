@@ -12,7 +12,8 @@
 <style>
 .lock-wrap{display:flex;justify-content:center;padding-top:8vh}
 .lock-card{width:100%;max-width:420px;padding:30px 26px;text-align:center}
-.lock-icon{font-size:38px;line-height:1}
+.lock-icon{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin:0 auto;border:1px solid var(--info-bd);border-radius:16px;background:var(--info-bg);color:var(--ac);font-size:26px;line-height:1}
+.lock-icon .ico{width:26px;height:26px}
 .lock-card h1{margin-top:12px;font-size:20px;font-weight:700;letter-spacing:-.2px}
 .lock-card .sub{margin-top:6px;color:var(--txt3);font-size:13px;line-height:1.6}
 .lock-card .notice{margin:16px 0 0;text-align:left}
@@ -36,13 +37,13 @@
       </span>
     </a>
     <div class="topbar-actions">
-      <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti">🌙</span></button>
+      <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti" class="ico ico-moon" aria-hidden="true"></span></button>
     </div>
   </header>
 
   <div class="lock-wrap">
     <main class="card lock-card">
-      <div class="lock-icon" aria-hidden="true">🔒</div>
+      <div class="lock-icon" aria-hidden="true"><span class="ico ico-lock"></span></div>
       <h1>此链接受密码保护</h1>
       <div class="sub">请输入访问密码后继续<br><span class="lock-code">{{CODE}}</span></div>
       {{ERROR_BLOCK}}

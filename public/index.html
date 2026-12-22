@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
 <meta name="preview-origin" content="{{PREVIEW_ORIGIN}}">
 <meta name="default-expiry" content="{{DEFAULT_EXPIRY}}">
 <title>{{BRAND}}</title>
@@ -12,46 +12,56 @@
 <script src="/theme.js"></script>
 <style>
 /* 首页专属布局：共用 theme.css 的页面骨架与组件 */
-.feature-bar{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding:9px 14px;border:1px solid var(--bd);border-radius:var(--r-pill);background:var(--card);box-shadow:var(--sh-sm);color:var(--txt2);font-size:12.5px;line-height:1.4;text-align:center}
-.feature-bar strong{color:var(--txt);font-weight:700}
-.feature-tag{padding:3px 10px;border-radius:var(--r-pill);background:var(--gr);color:#fff;font-size:11px;font-weight:700;white-space:nowrap}
-.generator{padding:24px}
-.generator .seg{margin-bottom:22px}
+.generator{padding:26px}
+.generator-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+.generator-head h2{font-size:17px;font-weight:750;letter-spacing:-.2px;line-height:1.3}
+.generator-head p{margin-top:4px;color:var(--txt3);font-size:12px;line-height:1.5}
+.generator .seg{margin-bottom:20px}
 .pn{display:none}
-.pn.active{display:block}
-.dropzone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:158px;padding:24px 16px;border:1.5px dashed var(--bd-strong);border-radius:var(--r-md);background:var(--in);color:var(--txt2);text-align:center;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease)}
-.dropzone:hover,.dropzone:focus-visible{border-color:var(--ac);background:var(--cardh);outline:none}
-.dropzone .di{font-size:34px;line-height:1}
-.dropzone .dt{font-size:14px;font-weight:600}
+.pn.active{display:block;animation:panelIn .2s var(--ease)}
+@keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.field-hint{margin-top:7px}
+.dropzone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:164px;padding:24px 16px;border:1.5px dashed var(--bd-strong);border-radius:var(--r-md);background:var(--in);color:var(--txt2);text-align:center;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),transform .2s var(--ease)}
+.dropzone:hover,.dropzone:focus-visible,.dropzone.dragging{border-color:var(--ac);background:var(--cardh);outline:none;transform:translateY(-1px)}
+.dropzone .di{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid var(--info-bd);border-radius:14px;background:var(--info-bg);color:var(--ac);font-size:24px;line-height:1}
+.dropzone .di .ico{width:24px;height:24px}
+.dropzone .dt{font-size:14px;font-weight:650}
 .dropzone .dh{color:var(--txt3);font-size:12px}
-.file-name{min-height:18px;margin-top:8px;padding-left:2px;color:var(--ac-text);font-size:13px;font-weight:600;word-break:break-all}
-.generator .hint{margin-top:14px;text-align:center}
-.result{display:none;overflow:hidden;margin-top:20px;border:1px solid var(--bd);border-radius:var(--r-lg);background:var(--bg2)}
+.file-name{display:flex;align-items:center;gap:6px;min-height:18px;margin-top:8px;padding-left:2px;color:var(--ac-text);font-size:12.5px;font-weight:600;word-break:break-all}
+.generator > .hint{margin-top:14px;text-align:center}
+.result{display:none;overflow:hidden;margin-top:20px;border:1px solid var(--bd);border-radius:var(--r-lg);background:var(--bg2);animation:panelIn .25s var(--ease)}
 .result.show{display:block}
 .result.success{border-color:var(--info-bd)}
 .result.error{border-color:var(--err-bd);background:var(--err-bg)}
 .result-inner{padding:16px}
-.result-label{margin-bottom:10px;color:var(--txt3);font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
-.link-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:11px 14px;border:1px solid var(--bd);border-radius:var(--r-md);background:var(--card)}
+.result-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.result-mark{display:flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none;border:1px solid var(--info-bd);border-radius:12px;background:var(--info-bg);color:var(--ac);font-size:18px}
+.result.error .result-mark{border-color:var(--err-bd);background:var(--err-bg);color:var(--danger-text)}
+.result-label{margin-bottom:4px;color:var(--txt3);font-size:11px;font-weight:750;letter-spacing:.4px;text-transform:uppercase}
+.result-title{font-size:15px;font-weight:700;line-height:1.4}
+.result-notes{display:flex;flex-direction:column;gap:7px;margin-bottom:10px}
+.result-notes .notice{margin:0}
+.link-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:11px 13px;border:1px solid var(--bd);border-radius:12px;background:var(--card)}
 .link-row.edit{border-color:var(--ok-bd);background:var(--ok-bg)}
 .link-main{flex:1;min-width:0}
-.link-label{display:block;margin-bottom:4px;color:var(--txt3);font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase}
+.link-label{display:block;margin-bottom:4px;color:var(--txt3);font-size:10.5px;font-weight:750;letter-spacing:.4px;text-transform:uppercase}
 .link-row.edit .link-label{color:var(--ok-text)}
 .link-row a{display:block;color:var(--ac-text);font-size:13px;font-weight:500;line-height:1.45;word-break:break-all}
 .link-row.edit a{color:var(--ok-text)}
 .link-row .btn{flex:none}
-.result .notice{margin:8px 0}
-.result .btn-block{margin-top:8px}
+.result-actions{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.result-actions .btn-block{padding:12px 16px}
 .result .hint{margin-top:12px;text-align:center}
-.loading-inline{padding:12px 0;color:var(--txt3);font-size:14px}
+.loading-inline{display:flex;align-items:center;gap:8px;padding:12px 0;color:var(--txt3);font-size:14px}
+.loading-inline::before{content:"";width:15px;height:15px;border:2px solid var(--bd-strong);border-top-color:var(--ac);border-radius:50%;animation:spin .8s linear infinite}
 .link-options{margin:2px 0 18px;padding:14px 16px;border:1px solid var(--bd);border-radius:var(--r-md);background:var(--in)}
 .opt-row{display:flex;align-items:flex-start;gap:12px}
 .opt-row + .opt-row{margin-top:13px;padding-top:13px;border-top:1px dashed var(--bd)}
-.opt-label{flex:none;width:62px;padding-top:7px;color:var(--txt2);font-size:12.5px;font-weight:600}
+.opt-label{display:flex;flex:none;align-items:center;gap:5px;width:76px;padding-top:7px;color:var(--txt2);font-size:12.5px;font-weight:650}
 .chips{display:flex;flex:1;flex-wrap:wrap;gap:7px}
-.chip{padding:7px 12px;border:1px solid var(--bd);border-radius:var(--r-pill);background:var(--card);color:var(--txt2);font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),color .2s var(--ease)}
-.chip:hover{border-color:var(--ac);color:var(--ac-text)}
-.chip.active{border-color:transparent;background:var(--gr);color:#fff}
+.chip{padding:7px 12px;border:1px solid var(--bd);border-radius:var(--r-pill);background:var(--card);color:var(--txt2);font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),color .2s var(--ease),transform .18s var(--ease)}
+.chip:hover{border-color:var(--ac);color:var(--ac-text);transform:translateY(-1px)}
+.chip.active{border-color:transparent;background:var(--gr);color:#fff;box-shadow:0 5px 14px -5px rgba(37,99,235,.5)}
 .pw-line{display:flex;flex:1;align-items:center;flex-wrap:wrap;gap:8px;padding-top:2px}
 .switch{display:inline-flex;align-items:center;gap:7px;color:var(--txt2);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .switch input{width:16px;height:16px;accent-color:var(--ac)}
@@ -63,23 +73,29 @@
 #genModal .modal-actions{margin-top:18px}
 #genModalError{margin-top:12px}
 #genModal .modal-actions .btn{min-width:116px}
-.pw-code{display:inline-block;padding:2px 10px;border-radius:7px;background:var(--info-bg);color:var(--ac-text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;font-weight:700;letter-spacing:.18em}
+.pw-code{display:inline-block;padding:2px 10px;border-radius:8px;background:var(--info-bg);color:var(--ac-text);font-family:var(--mono);font-size:16px;font-weight:700;letter-spacing:.18em}
+.site-footer{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:22px;color:var(--txt3);font-size:11.5px;line-height:1.6;text-align:center}
+.site-footer .dot{width:3px;height:3px;border-radius:50%;background:var(--bd-strong)}
+#ubLabel{display:inline-block;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 @media(max-width:600px){
+  .generator{padding:18px}
+  .generator-head{margin-bottom:14px}
+  .generator-head h2{font-size:16px}
+  .generator-head .badge{display:none}
+  .generator .seg{margin-bottom:16px}
+  .dropzone{min-height:146px;padding:20px 12px}
+  .dropzone .di{width:44px;height:44px}
   .opt-row{flex-direction:column;gap:7px}
   .opt-label{width:auto;padding-top:0}
   .chip{min-height:36px;padding:7px 13px}
   .pw-line{gap:8px}
   .pw-mode,.pw-custom{flex:1 1 100%;width:100%}
-}
-@media(max-width:600px){
-  .feature-bar{gap:6px;padding:8px 12px;font-size:11.5px}
-  .feature-tag{padding:2px 8px;font-size:10.5px}
-  .generator{padding:18px}
-  .generator .seg{margin-bottom:18px}
-  .dropzone{min-height:140px;padding:20px 12px}
   .link-row{flex-direction:column;align-items:stretch}
   .link-row .btn{align-self:flex-end}
   .result-inner{padding:14px}
+  .result-head{gap:10px}
+  .result-mark{width:34px;height:34px;border-radius:10px}
+  #ubLabel{max-width:72px}
 }
 </style>
 <link rel="icon" href="/avatar.svg">
@@ -95,48 +111,64 @@
       </span>
     </a>
     <div class="topbar-actions">
-      <a class="btn btn-ghost btn-sm" id="ub" href="/login">👤 登录</a>
-      <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti">🌙</span></button>
+      <a class="btn btn-ghost btn-sm" id="ub" href="/login"><span class="ico ico-user" aria-hidden="true"></span><span id="ubLabel">登录</span></a>
+      <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti" class="ico ico-moon" aria-hidden="true"></span></button>
     </div>
   </header>
 
-  <div class="feature-bar">
-    <span aria-hidden="true">✨</span>
-    <span><strong>{{BRAND}}</strong> · 链接有效期 · 访问密码 · 零依赖自托管</span>
-    <span class="feature-tag">立即体验 ➜</span>
-  </div>
+  <section class="hero" aria-labelledby="heroTitle">
+    <span class="eyebrow"><span class="ico ico-sparkles" aria-hidden="true"></span>自托管 HTML 托管 · 零依赖</span>
+    <h1 class="hero-title" id="heroTitle">把 HTML 变成<br><span class="grad">随时可分享的链接</span></h1>
+    <p class="hero-desc">粘贴代码、上传文件，或从 URL 抓取。支持链接有效期、访问密码与自动去重；登录后还能随时找回历史。</p>
+    <div class="hero-badges">
+      <span class="hero-badge"><span class="ico ico-clock" aria-hidden="true"></span>灵活有效期</span>
+      <span class="hero-badge"><span class="ico ico-lock" aria-hidden="true"></span>访问密码</span>
+      <span class="hero-badge"><span class="ico ico-copy" aria-hidden="true"></span>内容去重</span>
+      <span class="hero-badge"><span class="ico ico-shield" aria-hidden="true"></span>自托管更可控</span>
+    </div>
+  </section>
 
   <main class="card generator">
-    <div class="seg" role="tablist" aria-label="选择生成方式">
-      <button class="tb active" data-tab="url" role="tab" aria-selected="true">🌐 从 URL</button>
-      <button class="tb" data-tab="code" role="tab" aria-selected="false">📝 粘贴代码</button>
-      <button class="tb" data-tab="upload" role="tab" aria-selected="false">📤 上传文件</button>
+    <div class="generator-head">
+      <div>
+        <h2>创建预览链接</h2>
+        <p>选择一种输入方式，几秒钟完成发布。</p>
+      </div>
+      <span class="badge">HTML · URL · 文件</span>
     </div>
 
-    <div class="pn active" id="p-url">
+    <div class="seg" role="tablist" aria-label="选择生成方式">
+      <button class="tb active" data-tab="url" role="tab" aria-selected="true" aria-controls="p-url"><span class="ico ico-globe" aria-hidden="true"></span>从 URL</button>
+      <button class="tb" data-tab="code" role="tab" aria-selected="false" aria-controls="p-code"><span class="ico ico-code" aria-hidden="true"></span>粘贴代码</button>
+      <button class="tb" data-tab="upload" role="tab" aria-selected="false" aria-controls="p-upload"><span class="ico ico-upload" aria-hidden="true"></span>上传文件</button>
+    </div>
+
+    <div class="pn active" id="p-url" role="tabpanel">
       <div class="field">
         <label for="urlInput">GitHub / Bitbucket 原始链接</label>
         <textarea class="input" id="urlInput" placeholder="https://raw.githubusercontent.com/用户/仓库/分支/文件.html" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off"></textarea>
+        <p class="hint field-hint">支持公开可访问的 HTML 地址；建议使用 raw 原始文件链接。</p>
       </div>
     </div>
 
-    <div class="pn" id="p-code">
+    <div class="pn" id="p-code" role="tabpanel">
       <div class="field">
         <label for="codeInput">直接粘贴 HTML 代码</label>
         <textarea class="input" id="codeInput" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="&lt;!DOCTYPE html&gt;&#10;&lt;html&gt;&#10;&lt;head&gt;&lt;title&gt;我的页面&lt;/title&gt;&lt;/head&gt;&#10;&lt;body&gt;&lt;h1&gt;Hello World&lt;/h1&gt;&lt;/body&gt;&#10;&lt;/html&gt;"></textarea>
+        <p class="hint field-hint">最大 2MB；页面会在隔离的预览域中打开。</p>
       </div>
     </div>
 
-    <div class="pn" id="p-upload">
+    <div class="pn" id="p-upload" role="tabpanel">
       <div class="field">
         <label>上传 HTML 文件（最大 2MB）</label>
         <div class="dropzone" id="dz" role="button" tabindex="0" aria-label="选择 HTML 文件">
-          <div class="di">📄</div>
-          <div class="dt">拖拽或点击选择文件</div>
+          <div class="di"><span class="ico ico-upload" aria-hidden="true"></span></div>
+          <div class="dt">拖拽文件到这里，或点击选择</div>
           <div class="dh">支持 .html / .htm · 最大 2MB</div>
           <input type="file" id="fi" accept=".html,.htm" style="display:none">
         </div>
-        <div class="file-name" id="fn"></div>
+        <div class="file-name" id="fn" role="status" aria-live="polite"></div>
       </div>
     </div>
 
@@ -145,20 +177,26 @@
       <input class="input" id="pageName" maxlength="60" placeholder="例如：公司官网预览 / 游戏 demo，方便日后查找" autocomplete="off">
     </div>
 
-    <button class="btn btn-primary btn-block" id="genBtn">🚀 生成链接</button>
+    <button class="btn btn-primary btn-block" id="genBtn" type="button"><span class="ico ico-sparkles" aria-hidden="true"></span>生成链接</button>
     <p class="hint">点击生成后可设置有效期和访问密码 · 相同内容自动复用，不重复存储 · Ctrl/⌘ + Enter 快速生成</p>
     <div class="result" id="genResult" role="status" aria-live="polite"><div class="result-inner"></div></div>
   </main>
+
+  <footer class="site-footer">
+    <span>本地生成</span><span class="dot" aria-hidden="true"></span>
+    <span>内容自托管</span><span class="dot" aria-hidden="true"></span>
+    <span>零第三方运行时依赖</span>
+  </footer>
 </div>
 
-<div class="modal" id="genModal" role="dialog" aria-modal="true" aria-labelledby="genModalTitle" aria-describedby="genModalDesc">
+<div class="modal" id="genModal" role="dialog" aria-modal="true" aria-labelledby="genModalTitle" aria-describedby="genModalDesc" hidden>
   <div class="modal-card gen-modal-card">
-    <div class="modal-title" id="genModalTitle">🚀 生成链接</div>
+    <div class="modal-title" id="genModalTitle"><span class="ico ico-sparkles" aria-hidden="true"></span>生成链接</div>
     <p class="modal-desc" id="genModalDesc">选择有效期和访问密码，确认后生成。</p>
     <div class="notice error" id="genModalError" role="alert" hidden></div>
     <div class="link-options modal-options">
       <div class="opt-row">
-        <span class="opt-label">⏳ 有效期</span>
+        <span class="opt-label"><span class="ico ico-clock" aria-hidden="true"></span>有效期</span>
         <div class="chips" id="expiryChips" role="radiogroup" aria-label="链接有效期">
           <button type="button" class="chip" role="radio" aria-checked="false" data-expiry="once">单次</button>
           <button type="button" class="chip" role="radio" aria-checked="false" data-expiry="1d">1 天</button>
@@ -169,7 +207,7 @@
         </div>
       </div>
       <div class="opt-row">
-        <span class="opt-label">🔒 密码</span>
+        <span class="opt-label"><span class="ico ico-lock" aria-hidden="true"></span>密码</span>
         <div class="pw-line">
           <label class="switch"><input type="checkbox" id="pwToggle"> 需要访问密码</label>
           <select class="input pw-mode" id="pwMode" aria-label="密码方式" disabled>
@@ -177,145 +215,208 @@
             <option value="custom">自定义密码</option>
           </select>
           <input class="input pw-custom" id="pwCustom" type="password" maxlength="64" placeholder="输入 6-64 位密码" autocomplete="new-password" disabled hidden>
-          <button class="btn btn-ghost btn-sm" id="pwShow" type="button" hidden>显示</button>
+          <button class="btn btn-ghost btn-sm" id="pwShow" type="button" hidden><span class="ico ico-eye" aria-hidden="true"></span>显示</button>
         </div>
       </div>
       <p class="hint" id="expiryHint">默认 7 天，过期后平台自动删除且无法恢复。</p>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="genCancel" type="button">取消</button>
-      <button class="btn btn-primary" id="genConfirm" type="button">🚀 生成链接</button>
+      <button class="btn btn-primary" id="genConfirm" type="button"><span class="ico ico-sparkles" aria-hidden="true"></span>生成链接</button>
     </div>
   </div>
 </div>
 <script>
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
-function cp(txt,btn){
-var done=function(){var o=btn.textContent;btn.textContent="已复制!";setTimeout(function(){btn.textContent=o},2000)};
-if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done).catch(function(){fa()})}else{fa()}
-function fa(){var ta=document.createElement("textarea");ta.value=txt;ta.style.position="fixed";ta.style.top="0";ta.style.left="0";ta.style.opacity="0";document.body.appendChild(ta);ta.focus();ta.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeChild(ta);if(ok)done();else prompt("请手动复制：",txt)}
+function copyButtonFeedback(btn){
+  if(!btn)return;
+  if(btn._copyTimer)clearTimeout(btn._copyTimer);
+  if(!btn._copyHtml)btn._copyHtml=btn.innerHTML;
+  btn.innerHTML='<span class="ico ico-check" aria-hidden="true"></span>已复制';
+  btn._copyTimer=setTimeout(function(){btn.innerHTML=btn._copyHtml},1800);
 }
-var pendingPayload=null, genBusy=false;
-var tabs=document.querySelectorAll(".tb");
+function cp(txt,btn){
+  HR.copy(txt).then(function(){copyButtonFeedback(btn)}).catch(function(){HR.toast("复制失败，请手动选择复制","error")});
+}
+var pendingPayload=null, genBusy=false, lastFocus=null;
+var tabs=Array.prototype.slice.call(document.querySelectorAll(".tb"));
 var pns={url:document.getElementById("p-url"),code:document.getElementById("p-code"),upload:document.getElementById("p-upload")};
 var curTab="url";
-for(var i=0;i<tabs.length;i++){tabs[i].addEventListener("click",function(){
-for(var j=0;j<tabs.length;j++){tabs[j].classList.remove("active");tabs[j].setAttribute("aria-selected","false")}
-this.classList.add("active");this.setAttribute("aria-selected","true");
-for(var k in pns)pns[k].classList.remove("active");
-curTab=this.getAttribute("data-tab");
-pns[curTab].classList.add("active");
-document.getElementById("genResult").classList.remove("show");
-})}
+function activateTab(tab, focus){
+  tabs.forEach(function(t){
+    var on=t===tab;
+    t.classList.toggle("active",on);
+    t.setAttribute("aria-selected",on?"true":"false");
+    t.tabIndex=on?0:-1;
+  });
+  for(var k in pns)pns[k].classList.remove("active");
+  curTab=tab.getAttribute("data-tab");
+  pns[curTab].classList.add("active");
+  document.getElementById("genResult").classList.remove("show");
+  clearInvalid();
+  if(focus)tab.focus();
+}
+tabs.forEach(function(tab,i){
+  tab.addEventListener("click",function(){activateTab(tab,false)});
+  tab.addEventListener("keydown",function(e){
+    if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft"&&e.key!=="Home"&&e.key!=="End")return;
+    e.preventDefault();
+    var next=i;
+    if(e.key==="ArrowRight")next=(i+1)%tabs.length;
+    if(e.key==="ArrowLeft")next=(i-1+tabs.length)%tabs.length;
+    if(e.key==="Home")next=0;
+    if(e.key==="End")next=tabs.length-1;
+    activateTab(tabs[next],true);
+  });
+});
 function pad(n){return n<10?"0"+n:""+n}
 function fmtDate(v){try{var d=new Date(v);if(isNaN(d))return String(v);return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())}catch(e){return String(v)}}
 function expiryText(data){
-if(data.singleUse)return "单次访问（首次打开后立即失效；聊天预览也可能消耗；7 天内未访问也会过期）";
-if(!data.expiresAt)return "永久有效（不会自动删除）";
-return "至 "+fmtDate(data.expiresAt)+"（到期自动删除）";
+  if(data.singleUse)return "单次访问（首次打开后立即失效；聊天预览也可能消耗；7 天内未访问也会过期）";
+  if(!data.expiresAt)return "永久有效（不会自动删除）";
+  return "至 "+fmtDate(data.expiresAt)+"（到期自动删除）";
 }
 function sr(el,data,isErr){
-isErr=isErr||false;
-var inner=el.querySelector(".result-inner")||el;
-el.className="result show"+(isErr?" error":" success");
-if(isErr){inner.innerHTML="<div class=\"et\">❌ "+esc(data)+"</div>";return}
-var pvBase=(document.querySelector('meta[name="preview-origin"]')||{}).content||window.location.origin;
-var pv=pvBase+"/p/"+data.code;
-var ed=window.location.origin+"/edit/"+data.code+"#key="+data.editKey;
-var exText=expiryText(data);
-inner.innerHTML="<div class=\"result-label\">"+(data.reused?"♻️ 相同内容已存在，已复用原链接（未重复存储）":"✅ 链接已生成")+"</div>"+
-(data.name?'<div class="notice">🏷️ 页面名称：'+esc(data.name)+'</div>':"")+
-'<div class="notice">⏳ 有效期：'+esc(exText)+'</div>'+
-(data.passwordProtected&&!data.password?'<div class="notice">🔒 已设置自定义访问密码</div>':'')+
-(data.password?'<div class="link-row"><div class="link-main"><span class="link-label">🔒 访问密码（仅显示这一次）</span><code class="pw-code">'+esc(data.password)+'</code></div><button class="btn btn-ghost btn-sm" id="c3">复制</button></div>':"")+
-"<div class=\"link-row\"><div class=\"link-main\"><span class=\"link-label\">🔗 预览链接（分享这个）</span><a href=\""+pv+"\" target=\"_blank\" rel=\"noopener\">"+pv+"</a></div><button class=\"btn btn-ghost btn-sm\" id=\"c1\">复制</button></div>"+
-"<div class=\"link-row edit\"><div class=\"link-main\"><span class=\"link-label\">✏️ 编辑链接（自己保存）</span><a href=\""+ed+"\" target=\"_blank\" rel=\"noopener\">"+ed+"</a></div><button class=\"btn btn-ghost btn-sm\" id=\"c2\">复制</button></div>"+
-"<div class=\"notice"+(window.__loggedIn?"":" warn")+"\">"+(window.__loggedIn?'编辑链接已保存到 <a href="/my">我的页面</a>，可随时找回。':'⚠️ 编辑链接只显示这一次，请立即保存！丢失后无法找回。')+"</div>"+
-"<button class=\"btn btn-ghost btn-block\" id=\"call\">📋 复制全部信息</button>"+
-"<p class=\"hint\">"+(window.__loggedIn?'已保存到 <a href="/my">我的页面</a>':'<a href="/login">登录</a>后可保存历史，方便下次查找')+"</p>";
-try{el.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
-var c1=inner.querySelector("#c1"),c2=inner.querySelector("#c2"),c3=inner.querySelector("#c3"),call=inner.querySelector("#call");
-if(c1)c1.addEventListener("click",function(){cp(pv,this)});
-if(c2)c2.addEventListener("click",function(){cp(ed,this)});
-if(c3)c3.addEventListener("click",function(){cp(data.password,this)});
-if(call)call.addEventListener("click",function(){
-var lines=["预览："+pv,"编辑："+ed,"有效期："+exText];
-if(data.password)lines.push("访问密码："+data.password);
-cp(lines.join("\n"),this);
-});
+  isErr=isErr||false;
+  var inner=el.querySelector(".result-inner")||el;
+  el.className="result show"+(isErr?" error":" success");
+  if(isErr){
+    inner.innerHTML='<div class="result-head"><span class="result-mark"><span class="ico ico-alert" aria-hidden="true"></span></span><div><div class="result-label">生成失败</div><div class="result-title">'+esc(data)+'</div></div></div>';
+    return;
+  }
+  var pvBase=(document.querySelector('meta[name="preview-origin"]')||{}).content||window.location.origin;
+  var pv=pvBase+"/p/"+data.code;
+  var ed=window.location.origin+"/edit/"+data.code+"#key="+data.editKey;
+  var exText=expiryText(data);
+  inner.innerHTML='<div class="result-head"><span class="result-mark"><span class="ico ico-check" aria-hidden="true"></span></span><div><div class="result-label">'+(data.reused?"相同内容已存在，已复用原链接":"链接已生成")+'</div><div class="result-title">'+(data.reused?"已复用原链接，未重复存储":"预览链接已就绪")+'</div></div></div>'+
+    '<div class="result-notes">'+
+    (data.name?'<div class="notice"><span class="ico ico-file" aria-hidden="true"></span><span>页面名称：'+esc(data.name)+'</span></div>':"")+
+    '<div class="notice"><span class="ico ico-clock" aria-hidden="true"></span><span>有效期：'+esc(exText)+'</span></div>'+
+    (data.passwordProtected&&!data.password?'<div class="notice"><span class="ico ico-lock" aria-hidden="true"></span><span>已设置自定义访问密码</span></div>':"")+
+    '</div>'+
+    (data.password?'<div class="link-row"><div class="link-main"><span class="link-label">访问密码（仅显示这一次）</span><code class="pw-code">'+esc(data.password)+'</code></div><button class="btn btn-ghost btn-sm" id="c3" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制</button></div>':"")+
+    '<div class="link-row"><div class="link-main"><span class="link-label">预览链接（分享这个）</span><a href="'+esc(pv)+'" target="_blank" rel="noopener">'+esc(pv)+'</a></div><button class="btn btn-ghost btn-sm" id="c1" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制</button></div>'+
+    '<div class="link-row edit"><div class="link-main"><span class="link-label">编辑链接（自己保存）</span><a href="'+esc(ed)+'" target="_blank" rel="noopener">'+esc(ed)+'</a></div><button class="btn btn-ghost btn-sm" id="c2" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制</button></div>'+
+    '<div class="notice'+(window.__loggedIn?"":" warn")+'">'+(window.__loggedIn?'<span class="ico ico-check-circle" aria-hidden="true"></span><span>编辑链接已保存到 <a href="/my">我的页面</a>，可随时找回。</span>':'<span class="ico ico-alert" aria-hidden="true"></span><span>编辑链接只显示这一次，请立即保存！丢失后无法找回。</span>')+'</div>'+
+    '<div class="result-actions">'+
+    '<a class="btn btn-primary btn-block" href="'+esc(pv)+'" target="_blank" rel="noopener"><span class="ico ico-external" aria-hidden="true"></span>打开预览</a>'+
+    '<button class="btn btn-ghost btn-block" id="call" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制全部信息</button>'+
+    '</div>'+
+    '<p class="hint">'+(window.__loggedIn?'已保存到 <a href="/my">我的页面</a>':'<a href="/login">登录</a>后可保存历史，方便下次查找')+'</p>';
+  try{el.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
+  var c1=inner.querySelector("#c1"),c2=inner.querySelector("#c2"),c3=inner.querySelector("#c3"),call=inner.querySelector("#call");
+  if(c1)c1.addEventListener("click",function(){cp(pv,this)});
+  if(c2)c2.addEventListener("click",function(){cp(ed,this)});
+  if(c3)c3.addEventListener("click",function(){cp(data.password,this)});
+  if(call)call.addEventListener("click",function(){
+    var lines=["预览："+pv,"编辑："+ed,"有效期："+exText];
+    if(data.password)lines.push("访问密码："+data.password);
+    cp(lines.join("\n"),this);
+  });
+}
+function clearInvalid(){
+  ["urlInput","codeInput","pageName","pwCustom"].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el)HR.setInvalid(el,false);
+  });
+}
+function invalid(el,msg){
+  if(el){HR.setInvalid(el,true);try{el.focus()}catch(e){}}
+  sr(document.getElementById("genResult"),msg,true);
 }
 function showGenError(msg){
-var el=document.getElementById("genModalError");
-if(!el)return;
-if(!msg){el.hidden=true;el.textContent="";return}
-el.hidden=false;el.textContent=msg;
+  var el=document.getElementById("genModalError");
+  if(!el)return;
+  if(!msg){el.hidden=true;el.textContent="";return}
+  el.hidden=false;el.textContent=msg;
 }
 function buildOptions(){
-var o={expiry:curExpiry};
-var t=document.getElementById("pwToggle");
-if(!t||!t.checked)return o;
-var mode=document.getElementById("pwMode").value;
-o.passwordMode=mode;
-if(mode==="custom"){
-var v=document.getElementById("pwCustom").value;
-if(v.length<6||v.length>64){showGenError("访问密码需 6-64 位");return null}
-o.password=v;
-}
-return o;
+  var o={expiry:curExpiry};
+  var t=document.getElementById("pwToggle");
+  if(!t||!t.checked)return o;
+  var mode=document.getElementById("pwMode").value;
+  o.passwordMode=mode;
+  if(mode==="custom"){
+    var v=document.getElementById("pwCustom").value;
+    if(v.length<6||v.length>64){showGenError("访问密码需 6-64 位");var el=document.getElementById("pwCustom");if(el){HR.setInvalid(el,true);el.focus()}return null}
+    o.password=v;
+  }
+  return o;
 }
 function openGenModal(payload){
-pendingPayload=payload;
-showGenError("");
-var modal=document.getElementById("genModal");
-if(!modal){return}
-modal.classList.add("show");
-document.body.style.overflow="hidden";
-setTimeout(function(){
-var active=document.querySelector("#expiryChips .chip.active");
-if(active&&active.focus)active.focus();
-},50);
+  pendingPayload=payload;
+  lastFocus=document.activeElement;
+  showGenError("");
+  var modal=document.getElementById("genModal");
+  if(!modal){return}
+  modal.hidden=false;
+  modal.classList.add("show");
+  document.body.style.overflow="hidden";
+  setTimeout(function(){
+    var active=document.querySelector("#expiryChips .chip.active");
+    if(active&&active.focus)active.focus();
+  },50);
 }
 function closeGenModal(force){
-if(genBusy&&!force)return;
-var modal=document.getElementById("genModal");
-if(modal)modal.classList.remove("show");
-document.body.style.overflow="";
-pendingPayload=null;
+  if(genBusy&&!force)return;
+  var modal=document.getElementById("genModal");
+  if(modal){modal.classList.remove("show");modal.hidden=true}
+  document.body.style.overflow="";
+  pendingPayload=null;
+  if(lastFocus&&lastFocus.focus){try{lastFocus.focus()}catch(e){}}
+  lastFocus=null;
 }
 function submitGenerate(payload){
-openGenModal(payload);
+  openGenModal(payload);
 }
 async function gl(payload,el){
-el.classList.remove("show");
-var inner=el.querySelector(".result-inner")||el;
-inner.innerHTML="<div class=\"loading-inline\">⏳ 生成中...</div>";
-el.className="result show";
-var btn=document.getElementById("genBtn");
-if(btn){btn.disabled=true;btn.dataset.old=btn.textContent;btn.textContent="⏳ 生成中..."}
-try{
-var r=await fetch("/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-var d=await r.json();
-if(d.success){sr(el,d);return ""}
-var msg=d.error||"生成失败";sr(el,msg,true);return msg;
-}catch(e){sr(el,"网络错误，请重试",true);return "网络错误，请重试"}
-finally{
-if(btn){btn.disabled=false;btn.textContent=btn.dataset.old||"🚀 生成链接"}
-}
+  el.classList.remove("show");
+  var inner=el.querySelector(".result-inner")||el;
+  inner.innerHTML='<div class="loading-inline">生成中...</div>';
+  el.className="result show";
+  var btn=document.getElementById("genBtn");
+  if(btn){btn.disabled=true;btn.dataset.old=btn.innerHTML;btn.innerHTML='<span class="ico ico-sparkles" aria-hidden="true"></span>生成中...'}
+  try{
+    var r=await fetch("/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    var d=await r.json();
+    if(d.success){sr(el,d);return ""}
+    var msg=d.error||"生成失败";sr(el,msg,true);return msg;
+  }catch(e){sr(el,"网络错误，请重试",true);return "网络错误，请重试"}
+  finally{
+    if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.old||'<span class="ico ico-sparkles" aria-hidden="true"></span>生成链接'}
+  }
 }
 var defaultExpiry=(document.querySelector('meta[name="default-expiry"]')||{}).content||"7d";
 var curExpiry=defaultExpiry;
-var chips=document.querySelectorAll("#expiryChips .chip");
+var chips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var EXPIRY_HINT={once:"首次打开后立即失效；聊天软件的链接预览也可能消耗。7 天内未访问也会自动过期。","1d":"生成后 1 天过期，到期自动删除。","7d":"生成后 7 天过期，到期自动删除。","30d":"生成后 30 天过期，到期自动删除。","1y":"生成后 1 年过期，到期自动删除。",never:"永久有效，不会自动删除。"};
-chips.forEach(function(chip){
-var on=chip.getAttribute("data-expiry")===curExpiry;
-chip.classList.toggle("active",on);chip.setAttribute("aria-checked",on?"true":"false");
-chip.addEventListener("click",function(){
-curExpiry=chip.getAttribute("data-expiry");
-chips.forEach(function(c){c.classList.toggle("active",c===chip);c.setAttribute("aria-checked",c===chip?"true":"false")});
-var hint=document.getElementById("expiryHint");
-if(hint)hint.textContent=EXPIRY_HINT[curExpiry]||"";
-});
+function setExpiry(chip,focus){
+  curExpiry=chip.getAttribute("data-expiry");
+  chips.forEach(function(c){
+    var on=c===chip;
+    c.classList.toggle("active",on);
+    c.setAttribute("aria-checked",on?"true":"false");
+    c.tabIndex=on?0:-1;
+  });
+  var hint=document.getElementById("expiryHint");
+  if(hint)hint.textContent=EXPIRY_HINT[curExpiry]||"";
+  if(focus)chip.focus();
+}
+chips.forEach(function(chip,i){
+  var on=chip.getAttribute("data-expiry")===curExpiry;
+  chip.classList.toggle("active",on);chip.setAttribute("aria-checked",on?"true":"false");chip.tabIndex=on?0:-1;
+  chip.addEventListener("click",function(){setExpiry(chip,false)});
+  chip.addEventListener("keydown",function(e){
+    if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft"&&e.key!=="Home"&&e.key!=="End")return;
+    e.preventDefault();
+    var next=i;
+    if(e.key==="ArrowRight")next=(i+1)%chips.length;
+    if(e.key==="ArrowLeft")next=(i-1+chips.length)%chips.length;
+    if(e.key==="Home")next=0;
+    if(e.key==="End")next=chips.length-1;
+    setExpiry(chips[next],true);
+  });
 });
 var defaultHint=document.getElementById("expiryHint");
 if(defaultHint)defaultHint.textContent=EXPIRY_HINT[curExpiry]||defaultHint.textContent;
@@ -324,88 +425,106 @@ var pwMode=document.getElementById("pwMode");
 var pwCustom=document.getElementById("pwCustom");
 var pwShow=document.getElementById("pwShow");
 function syncPassword(){
-var on=!!(pwToggle&&pwToggle.checked);
-if(pwMode){pwMode.disabled=!on;pwMode.style.display=on?"":"none"}
-var custom=on&&pwMode&&pwMode.value==="custom";
-if(pwCustom){pwCustom.disabled=!custom;pwCustom.hidden=!custom;if(!custom)pwCustom.value=""}
-if(pwShow){pwShow.hidden=!custom;pwShow.textContent="显示";if(pwCustom)pwCustom.type="password"}
+  var on=!!(pwToggle&&pwToggle.checked);
+  if(pwMode){pwMode.disabled=!on;pwMode.style.display=on?"":"none"}
+  var custom=on&&pwMode&&pwMode.value==="custom";
+  if(pwCustom){pwCustom.disabled=!custom;pwCustom.hidden=!custom;if(!custom){pwCustom.value="";HR.setInvalid(pwCustom,false)}}
+  if(pwShow){pwShow.hidden=!custom;pwShow.innerHTML='<span class="ico ico-eye" aria-hidden="true"></span>显示';if(pwCustom)pwCustom.type="password"}
 }
 if(pwToggle)pwToggle.addEventListener("change",syncPassword);
 if(pwMode)pwMode.addEventListener("change",syncPassword);
 if(pwShow)pwShow.addEventListener("click",function(){
-if(!pwCustom)return;
-var show=pwCustom.type==="password";
-pwCustom.type=show?"text":"password";
-pwShow.textContent=show?"隐藏":"显示";
+  if(!pwCustom)return;
+  var show=pwCustom.type==="password";
+  pwCustom.type=show?"text":"password";
+  pwShow.innerHTML='<span class="ico '+(show?"ico-eye-off":"ico-eye")+'" aria-hidden="true"></span>'+(show?"隐藏":"显示");
 });
+if(pwCustom)pwCustom.addEventListener("input",function(){HR.setInvalid(pwCustom,false);showGenError("")});
 syncPassword();
 function nm(){return document.getElementById("pageName").value.trim()}
 ["urlInput","codeInput"].forEach(function(id){
-var el=document.getElementById(id);
-if(el)el.addEventListener("keydown",function(e){
-if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();document.getElementById("genBtn").click()}
+  var el=document.getElementById(id);
+  if(!el)return;
+  el.addEventListener("input",function(){HR.setInvalid(el,false)});
+  el.addEventListener("keydown",function(e){
+    if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();document.getElementById("genBtn").click()}
+  });
 });
+document.getElementById("pageName").addEventListener("keydown",function(e){
+  if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();document.getElementById("genBtn").click()}
 });
 document.getElementById("genBtn").addEventListener("click",function(){
-if(curTab==="url"){
-var u=document.getElementById("urlInput").value.trim();
-if(!u){sr(document.getElementById("genResult"),"请输入有效的 URL",true);return}
-try{new URL(u)}catch(e){sr(document.getElementById("genResult"),"URL 格式无效",true);return}
-submitGenerate({type:"url",url:u,name:nm()});
-}else if(curTab==="code"){
-var c=document.getElementById("codeInput").value.trim();
-if(!c){sr(document.getElementById("genResult"),"请粘贴 HTML 代码",true);return}
-submitGenerate({type:"code",code:c,name:nm()});
-}else{
-var sf2=window.__selectedFile;
-if(!sf2){sr(document.getElementById("genResult"),"请先选择文件",true);return}
-var rd=new FileReader();
-rd.onload=function(ev){submitGenerate({type:"code",code:ev.target.result,name:nm()})};
-rd.onerror=function(){sr(document.getElementById("genResult"),"文件读取失败",true)};
-rd.readAsText(sf2);
-}
+  clearInvalid();
+  if(curTab==="url"){
+    var u=document.getElementById("urlInput").value.trim();
+    if(!u){invalid(document.getElementById("urlInput"),"请输入有效的 URL");return}
+    try{
+      var parsed=new URL(u);
+      if(parsed.protocol!=="http:"&&parsed.protocol!=="https:")throw new Error("bad protocol");
+    }catch(e){invalid(document.getElementById("urlInput"),"请输入 http(s) 开头的有效 URL");return}
+    submitGenerate({type:"url",url:u,name:nm()});
+  }else if(curTab==="code"){
+    var c=document.getElementById("codeInput").value.trim();
+    if(!c){invalid(document.getElementById("codeInput"),"请粘贴 HTML 代码");return}
+    submitGenerate({type:"code",code:c,name:nm()});
+  }else{
+    var sf2=window.__selectedFile;
+    if(!sf2){sr(document.getElementById("genResult"),"请先选择 HTML 文件",true);return}
+    var rd=new FileReader();
+    rd.onload=function(ev){submitGenerate({type:"code",code:ev.target.result,name:nm()})};
+    rd.onerror=function(){sr(document.getElementById("genResult"),"文件读取失败",true)};
+    rd.readAsText(sf2);
+  }
 });
 document.getElementById("genCancel").addEventListener("click",function(){closeGenModal()});
 document.getElementById("genModal").addEventListener("click",function(e){if(e.target===this)closeGenModal()});
 document.getElementById("genConfirm").addEventListener("click",async function(){
-if(!pendingPayload||genBusy)return;
-showGenError("");
-var opts=buildOptions();
-if(!opts)return;
-var btn=this;genBusy=true;btn.disabled=true;var old=btn.textContent;btn.textContent="⏳ 生成中...";
-var payload=Object.assign({},pendingPayload,opts);
-var msg="";
-try{msg=await gl(payload,document.getElementById("genResult"))}catch(e){msg="网络错误，请重试"}
-genBusy=false;btn.disabled=false;btn.textContent=old;
-if(msg){showGenError(msg);return}
-closeGenModal(true);
-try{document.getElementById("genResult").scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
+  if(!pendingPayload||genBusy)return;
+  showGenError("");
+  var opts=buildOptions();
+  if(!opts)return;
+  var btn=this;genBusy=true;btn.disabled=true;var old=btn.innerHTML;btn.innerHTML='<span class="ico ico-sparkles" aria-hidden="true"></span>生成中...';
+  var payload=Object.assign({},pendingPayload,opts);
+  var msg="";
+  try{msg=await gl(payload,document.getElementById("genResult"))}catch(e){msg="网络错误，请重试"}
+  genBusy=false;btn.disabled=false;btn.innerHTML=old;
+  if(msg){showGenError(msg);return}
+  closeGenModal(true);
+  try{document.getElementById("genResult").scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
 });
 document.getElementById("pwCustom").addEventListener("keydown",function(e){
-if(e.key==="Enter"){e.preventDefault();document.getElementById("genConfirm").click()}
+  if(e.key==="Enter"){e.preventDefault();document.getElementById("genConfirm").click()}
 });
 document.addEventListener("keydown",function(e){
-if(e.key==="Escape"&&document.getElementById("genModal").classList.contains("show")){e.preventDefault();closeGenModal();}
+  var modal=document.getElementById("genModal");
+  if(!modal||!modal.classList.contains("show"))return;
+  if(e.key==="Escape"){e.preventDefault();closeGenModal();return}
+  if(e.key==="Tab")HR.trapFocus(e,modal.querySelector(".modal-card"));
 });
 var dz=document.getElementById("dz"),fi=document.getElementById("fi"),fnn=document.getElementById("fn");
 dz.addEventListener("click",function(){fi.click()});
 dz.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();fi.click()}});
-dz.addEventListener("dragover",function(e){e.preventDefault();dz.style.borderColor="var(--ac)"});
-dz.addEventListener("dragleave",function(){dz.style.borderColor=""});
-dz.addEventListener("drop",function(e){e.preventDefault();dz.style.borderColor="";if(e.dataTransfer.files.length>0)hf(e.dataTransfer.files[0])});
+dz.addEventListener("dragover",function(e){e.preventDefault();dz.classList.add("dragging")});
+dz.addEventListener("dragleave",function(){dz.classList.remove("dragging")});
+dz.addEventListener("drop",function(e){e.preventDefault();dz.classList.remove("dragging");if(e.dataTransfer.files.length>0)hf(e.dataTransfer.files[0])});
 fi.addEventListener("change",function(e){if(e.target.files.length>0)hf(e.target.files[0])});
 function hf(f){
-if(!f.name.endsWith(".html")&&!f.name.endsWith(".htm")){alert("仅支持 .html / .htm");return}
-if(f.size>2*1024*1024){alert("文件过大，最大 2MB（当前 "+(f.size/1024/1024).toFixed(2)+"MB）");return}
-window.__selectedFile=f;fnn.textContent="✅ "+f.name+" ("+(f.size/1024).toFixed(1)+" KB)";
-document.getElementById("genResult").classList.remove("show");
+  if(!f.name.endsWith(".html")&&!f.name.endsWith(".htm")){sr(document.getElementById("genResult"),"仅支持 .html / .htm 文件",true);return}
+  if(f.size>2*1024*1024){sr(document.getElementById("genResult"),"文件过大，最大 2MB（当前 "+(f.size/1024/1024).toFixed(2)+"MB）",true);return}
+  window.__selectedFile=f;fnn.innerHTML='<span class="ico ico-file" aria-hidden="true"></span>'+esc(f.name)+" ("+(f.size/1024).toFixed(1)+" KB)";
+  document.getElementById("genResult").classList.remove("show");
 }
 })();
 </script>
 <script>
 (function(){
 fetch("/api/me").then(function(r){return r.json()}).then(function(d){
-if(d.success){window.__loggedIn=true;var a=document.getElementById("ub");a.textContent="👤 "+d.user.username;a.href="/my";a.title="我的页面"}
+if(d.success){
+  window.__loggedIn=true;
+  var a=document.getElementById("ub");var label=document.getElementById("ubLabel");
+  if(label)label.textContent=d.user.username;
+  a.href="/my";a.title="我的页面";
+}
 }).catch(function(){});
 })();
 </script>

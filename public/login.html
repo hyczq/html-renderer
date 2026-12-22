@@ -3,107 +3,173 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0e" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
 <title>登录 - {{BRAND}}</title>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js"></script>
 <style>
-/* 登录页：复用共享卡片、品牌栏、分段控件与表单样式 */
-body{display:flex;align-items:center;justify-content:center;padding:24px 16px}
-.auth{width:100%;max-width:460px}
-.auth-card{padding:30px}
-.auth-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}
-.auth-head .brand{gap:11px}
-.auth-head .brand-name{font-size:19px}
-.auth-actions{display:flex;flex:none;align-items:center;gap:6px}
-.auth-card .seg{margin-bottom:22px}
+/* 登录页：桌面端品牌介绍 + 表单双栏，移动端收拢为单卡片 */
+.auth-shell{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(360px,.85fr);gap:clamp(28px,6vw,80px);align-items:center;width:100%;max-width:1040px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:28px 20px}
+.auth-aside{display:flex;flex-direction:column;justify-content:space-between;gap:42px;min-height:520px;padding:12px 0}
+.auth-aside .brand-avatar{width:42px;height:42px;border-radius:13px}
+.auth-aside .brand-name{font-size:21px}
+.aside-copy{padding:8px 0}
+.aside-copy h1{margin-top:18px;font-size:clamp(36px,4.4vw,52px);font-weight:800;letter-spacing:-.05em;line-height:1.1}
+.aside-copy h1 .grad{background:var(--gr);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.aside-copy p{max-width:430px;margin-top:18px;color:var(--txt2);font-size:14.5px;line-height:1.8}
+.auth-points{display:flex;flex-direction:column;gap:12px;margin-top:24px;list-style:none}
+.auth-points li{display:flex;align-items:center;gap:10px;color:var(--txt2);font-size:13px;font-weight:550}
+.auth-points .ico{color:var(--ac)}
+.auth-foot{color:var(--txt3);font-size:11.5px;line-height:1.7}
+.auth-card{width:100%;max-width:440px;justify-self:end;padding:30px}
+.auth-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.auth-mobile-brand{display:none;min-width:0}
+.auth-actions{display:flex;flex:none;align-items:center;gap:6px;margin-left:auto}
+.auth-title{font-size:24px;font-weight:800;letter-spacing:-.4px;line-height:1.25}
+.auth-sub{margin-top:7px;color:var(--txt3);font-size:13px;line-height:1.65}
+.auth-card .seg{margin:20px 0 22px}
 .pn{display:none}
 .pn.active{display:block;animation:panelIn .18s var(--ease)}
 @keyframes panelIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .auth-card .btn-block{margin-top:6px}
 .pw{position:relative}
 .pw .input{padding-right:52px}
-.eye{position:absolute;top:50%;right:4px;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:none;border-radius:50%;background:transparent;color:var(--txt3);font-size:17px;line-height:1;cursor:pointer;transform:translateY(-50%)}
-.eye:hover{background:var(--tab)}
-.rb{display:none;overflow:hidden;margin-top:16px;padding:12px 14px;border:1px solid var(--bd);border-radius:var(--r-md);background:var(--in);font-size:13.5px;font-weight:500}
-.rb.show{display:block}
+.eye{position:absolute;top:50%;right:4px;display:flex;align-items:center;justify-content:center;width:40px;height:40px;padding:0;border:none;border-radius:10px;background:transparent;color:var(--txt3);font-size:17px;line-height:1;cursor:pointer;transform:translateY(-50%)}
+.eye:hover{background:var(--tab);color:var(--txt2)}
+.rb{display:none;overflow:hidden;margin-top:16px;padding:12px 14px;border:1px solid var(--bd);border-radius:12px;background:var(--in);font-size:13px;font-weight:500;line-height:1.5}
+.rb.show{display:flex;align-items:flex-start;gap:8px}
 .rb.success{border-color:var(--ok-bd);background:var(--ok-bg)}
 .rb.error{border-color:var(--err-bd);background:var(--err-bg)}
-.tip{margin-top:20px;color:var(--txt3);font-size:12px;line-height:1.7;text-align:center}
+.rb .ico{flex:none;margin-top:1px}
+.tip{margin-top:20px;color:var(--txt3);font-size:12px;line-height:1.75;text-align:center}
 .tip a{color:var(--ac-text);font-weight:600}
+@media(max-width:860px){
+  .auth-shell{grid-template-columns:1fr;max-width:520px;min-height:100dvh;padding:20px 16px;align-items:center}
+  .auth-aside{display:none}
+  .auth-card{max-width:100%;justify-self:center}
+  .auth-mobile-brand{display:flex;align-items:center;gap:9px;min-width:0}
+  .auth-mobile-brand .brand-avatar{width:34px;height:34px;border-radius:11px}
+  .auth-mobile-brand .brand-name{font-size:17px}
+}
 @media(max-width:600px){
-  body{align-items:flex-start;padding:16px max(12px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-bottom))}
+  .auth-shell{align-items:flex-start;padding:16px max(12px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-bottom))}
   .auth-card{padding:22px 18px}
-  .auth-head{margin-bottom:20px}
-  .auth-head .brand-name{font-size:17px}
+  .auth-head{margin-bottom:18px}
+  .auth-title{font-size:21px}
+  .auth-sub{font-size:12.5px}
   .eye{width:44px;height:44px;right:0}
   .tip{margin-top:16px;font-size:11px}
 }
 @media(max-width:380px){
-  body{padding:10px}
+  .auth-shell{padding:10px}
   .auth-card{padding:20px 14px;border-radius:var(--r-md)}
-  .auth-head .brand-sub{display:none}
+  .auth-mobile-brand .brand-sub{display:none}
 }
-@media(max-height:640px){body{align-items:flex-start;padding-top:max(16px,env(safe-area-inset-top))}}
+@media(max-height:640px){.auth-shell{align-items:flex-start;padding-top:max(16px,env(safe-area-inset-top))}}
 @media(prefers-reduced-motion:reduce){.pn.active{animation:none}}
 </style>
 </head>
 <body>
-<main class="card auth-card">
-  <header class="auth-head">
+<div class="auth-shell">
+  <aside class="auth-aside">
     <a class="brand" href="/" aria-label="{{BRAND}} 首页">
       <img class="brand-avatar" src="/avatar.svg" alt="">
       <span class="brand-text">
         <span class="brand-name">{{BRAND}}</span>
-        <span class="brand-sub">登录后保存历史 · 相同内容自动复用</span>
+        <span class="brand-sub">自托管 HTML 托管</span>
       </span>
     </a>
-    <div class="auth-actions">
-      <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti">🌙</span></button>
-      <a class="icon-btn" href="/" title="返回首页" aria-label="返回首页">✕</a>
+    <div class="aside-copy">
+      <span class="eyebrow"><span class="ico ico-sparkles" aria-hidden="true"></span>登录后体验更完整</span>
+      <h1>保存每一次<br><span class="grad">灵光一现</span></h1>
+      <p>登录后自动保存历史链接，相同内容复用，随时找回预览与编辑入口。</p>
+      <ul class="auth-points">
+        <li><span class="ico ico-check-circle" aria-hidden="true"></span>历史链接自动归档，不再担心丢失</li>
+        <li><span class="ico ico-check-circle" aria-hidden="true"></span>随时修改页面内容与访问密码</li>
+        <li><span class="ico ico-check-circle" aria-hidden="true"></span>恢复码与多设备会话保护账号安全</li>
+      </ul>
     </div>
-  </header>
+    <p class="auth-foot">零依赖自托管 · 内容由你掌控</p>
+  </aside>
 
-  <div class="seg" role="tablist" aria-label="登录或注册">
-    <button class="tb active" id="tab-login" data-tab="login" role="tab" aria-selected="true" aria-controls="p-login">登录</button>
-    <button class="tb" id="tab-reg" data-tab="reg" role="tab" aria-selected="false" aria-controls="p-reg">注册</button>
-  </div>
+  <main class="card auth-card">
+    <header class="auth-head">
+      <a class="brand auth-mobile-brand" href="/" aria-label="{{BRAND}} 首页">
+        <img class="brand-avatar" src="/avatar.svg" alt="">
+        <span class="brand-text">
+          <span class="brand-name">{{BRAND}}</span>
+          <span class="brand-sub">登录后保存历史 · 自动去重</span>
+        </span>
+      </a>
+      <div class="auth-actions">
+        <button class="icon-btn" id="tt" type="button" aria-label="切换深色模式"><span id="ti" class="ico ico-moon" aria-hidden="true"></span></button>
+        <a class="icon-btn" href="/" title="返回首页" aria-label="返回首页"><span class="ico ico-x" aria-hidden="true"></span></a>
+      </div>
+    </header>
 
-  <div class="pn active" id="p-login" role="tabpanel" aria-labelledby="tab-login">
-    <div class="field"><label for="lu">用户名</label><input class="input" id="lu" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="请输入用户名"></div>
-    <div class="field"><label for="lp">密码</label><div class="pw"><input class="input" id="lp" type="password" autocapitalize="off" spellcheck="false" autocomplete="current-password" placeholder="请输入密码"><button type="button" class="eye" data-for="lp" aria-label="显示密码">👁️</button></div></div>
-    <p class="hint" style="margin-top:-8px;margin-bottom:14px;text-align:right"><a href="/recover">忘记密码？</a></p>
-  </div>
+    <h1 class="auth-title" id="authTitle">欢迎回来</h1>
+    <p class="auth-sub" id="authSub">登录后继续管理你的页面与历史链接。</p>
 
-  <div class="pn" id="p-reg" role="tabpanel" aria-labelledby="tab-reg">
-    <div class="field"><label for="ru">用户名</label><input class="input" id="ru" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="3-32 位，中英文 / 数字 / _ / -"></div>
-    <div class="field"><label for="rp">密码</label><div class="pw"><input class="input" id="rp" type="password" autocapitalize="off" spellcheck="false" autocomplete="new-password" placeholder="至少 6 位"><button type="button" class="eye" data-for="rp" aria-label="显示密码">👁️</button></div></div>
-    <div class="field"><label for="rp2">确认密码</label><div class="pw"><input class="input" id="rp2" type="password" autocapitalize="off" spellcheck="false" autocomplete="new-password" placeholder="再次输入密码"><button type="button" class="eye" data-for="rp2" aria-label="显示密码">👁️</button></div></div>
-  </div>
+    <div class="seg" role="tablist" aria-label="登录或注册">
+      <button class="tb active" id="tab-login" data-tab="login" role="tab" aria-selected="true" aria-controls="p-login">登录</button>
+      <button class="tb" id="tab-reg" data-tab="reg" role="tab" aria-selected="false" aria-controls="p-reg">注册</button>
+    </div>
 
-  <button class="btn btn-primary btn-block" id="go" type="button">登录</button>
-  <div class="rb" id="res" role="status" aria-live="polite"><div class="ri"></div></div>
-  <p class="tip">登录后可随时找回历史链接，避免重复生成<br><a href="/">← 返回首页继续免登录生成</a></p>
-</main>
+    <div class="pn active" id="p-login" role="tabpanel" aria-labelledby="tab-login">
+      <div class="field"><label for="lu">用户名</label><input class="input" id="lu" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="请输入用户名"></div>
+      <div class="field"><label for="lp">密码</label><div class="pw"><input class="input" id="lp" type="password" autocapitalize="off" spellcheck="false" autocomplete="current-password" placeholder="请输入密码"><button type="button" class="eye" data-for="lp" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button></div></div>
+      <p class="hint" style="margin-top:-8px;margin-bottom:14px;text-align:right"><a href="/recover">忘记密码？</a></p>
+    </div>
+
+    <div class="pn" id="p-reg" role="tabpanel" aria-labelledby="tab-reg">
+      <div class="field"><label for="ru">用户名</label><input class="input" id="ru" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="3-32 位，中英文 / 数字 / _ / -"></div>
+      <div class="field"><label for="rp">密码</label><div class="pw"><input class="input" id="rp" type="password" autocapitalize="off" spellcheck="false" autocomplete="new-password" placeholder="至少 6 位"><button type="button" class="eye" data-for="rp" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button></div></div>
+      <div class="field"><label for="rp2">确认密码</label><div class="pw"><input class="input" id="rp2" type="password" autocapitalize="off" spellcheck="false" autocomplete="new-password" placeholder="再次输入密码"><button type="button" class="eye" data-for="rp2" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button></div></div>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="go" type="button"><span class="ico ico-arrow-right" aria-hidden="true"></span>登录</button>
+    <div class="rb" id="res" role="status" aria-live="polite"><div class="ri"></div></div>
+    <p class="tip">登录后可随时找回历史链接，避免重复生成<br><a href="/">← 返回首页继续免登录生成</a></p>
+  </main>
+</div>
 <script>
 (function(){
 var curTab="login";
-var tabs=document.querySelectorAll(".tb");
+var tabs=Array.prototype.slice.call(document.querySelectorAll(".tb"));
 var pns={login:document.getElementById("p-login"),reg:document.getElementById("p-reg")};
 var go=document.getElementById("go");
-for(var i=0;i<tabs.length;i++){tabs[i].addEventListener("click",function(){
-  for(var j=0;j<tabs.length;j++){tabs[j].classList.remove("active");tabs[j].setAttribute("aria-selected","false")}
-  this.classList.add("active");this.setAttribute("aria-selected","true");
+var title=document.getElementById("authTitle");
+var sub=document.getElementById("authSub");
+function clearInvalid(){["lu","lp","ru","rp","rp2"].forEach(function(id){HR.setInvalid(document.getElementById(id),false)})}
+function activateTab(tab,focus){
+  tabs.forEach(function(t){var on=t===tab;t.classList.toggle("active",on);t.setAttribute("aria-selected",on?"true":"false");t.tabIndex=on?0:-1});
   for(var k in pns)pns[k].classList.remove("active");
-  curTab=this.getAttribute("data-tab");
+  curTab=tab.getAttribute("data-tab");
   pns[curTab].classList.add("active");
-  go.textContent=curTab==="login"?"登录":"注册并登录";
+  title.textContent=curTab==="login"?"欢迎回来":"创建账号";
+  sub.textContent=curTab==="login"?"登录后继续管理你的页面与历史链接。":"注册后即可保存历史、编辑页面与设置访问密码。";
+  go.innerHTML='<span class="ico ico-arrow-right" aria-hidden="true"></span>'+(curTab==="login"?"登录":"注册并登录");
   document.getElementById("res").className="rb";
-});}
+  clearInvalid();
+  if(focus){
+    var first=curTab==="login"?document.getElementById("lu"):document.getElementById("ru");
+    if(first)first.focus();
+  }
+}
+tabs.forEach(function(tab,i){
+  tab.addEventListener("click",function(){activateTab(tab,false)});
+  tab.addEventListener("keydown",function(e){
+    if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft")return;
+    e.preventDefault();
+    var next=(i+(e.key==="ArrowRight"?1:-1)+tabs.length)%tabs.length;
+    activateTab(tabs[next],true);
+  });
+});
 function show(msg,ok){
-  var rb=document.getElementById("res");rb.className="rb show "+(ok?"success":"error");
-  rb.querySelector(".ri").innerHTML='<div class="'+(ok?"ok":"et")+'">'+esc(msg)+'</div>';
+  var rb=document.getElementById("res");
+  rb.className="rb show "+(ok?"success":"error");
+  rb.querySelector(".ri").innerHTML='<span class="ico '+(ok?"ico-check-circle":"ico-alert")+'" aria-hidden="true"></span><span class="'+(ok?"ok":"et")+'">'+esc(msg)+'</span>';
 }
 document.querySelectorAll(".eye").forEach(function(b){
   b.addEventListener("click",function(){
@@ -111,7 +177,7 @@ document.querySelectorAll(".eye").forEach(function(b){
     if(!el)return;
     var show=el.type==="password";
     el.type=show?"text":"password";
-    b.textContent=show?"🙈":"👁️";
+    b.innerHTML='<span class="ico '+(show?"ico-eye-off":"ico-eye")+'" aria-hidden="true"></span>';
     b.setAttribute("aria-label",show?"隐藏密码":"显示密码");
   });
 });
@@ -122,13 +188,19 @@ function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").repl
 function post(url,data){
   return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(function(r){return r.json()});
 }
+["lu","lp","ru","rp","rp2"].forEach(function(id){
+  var el=document.getElementById(id);
+  if(el)el.addEventListener("input",function(){HR.setInvalid(el,false)});
+});
 go.addEventListener("click",async function(){
-  var btn=go;var old=btn.textContent;btn.disabled=true;btn.textContent="请稍候...";
+  clearInvalid();
+  var btn=go;var old=btn.innerHTML;btn.disabled=true;btn.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>请稍候...';
   try{
     if(curTab==="login"){
       var u=document.getElementById("lu").value.trim();
       var p=document.getElementById("lp").value;
-      if(!u||!p){show("请输入用户名和密码",false);return}
+      if(!u){HR.setInvalid(document.getElementById("lu"),true);document.getElementById("lu").focus();show("请输入用户名",false);return}
+      if(!p){HR.setInvalid(document.getElementById("lp"),true);document.getElementById("lp").focus();show("请输入密码",false);return}
       var d=await post("/api/login",{username:u,password:p});
       if(d.success){show("登录成功，正在跳转...",true);location.href="/my"}
       else show(d.error||"登录失败",false);
@@ -136,18 +208,20 @@ go.addEventListener("click",async function(){
       var u2=document.getElementById("ru").value.trim();
       var p2=document.getElementById("rp").value;
       var p3=document.getElementById("rp2").value;
-      if(!u2||!p2){show("请输入用户名和密码",false);return}
-      if(p2!==p3){show("两次输入的密码不一致",false);return}
+      if(u2.length<3||u2.length>32){HR.setInvalid(document.getElementById("ru"),true);document.getElementById("ru").focus();show("用户名需为 3-32 位",false);return}
+      if(p2.length<6){HR.setInvalid(document.getElementById("rp"),true);document.getElementById("rp").focus();show("密码至少 6 位",false);return}
+      if(p2!==p3){HR.setInvalid(document.getElementById("rp2"),true);document.getElementById("rp2").focus();show("两次输入的密码不一致",false);return}
       var d2=await post("/api/register",{username:u2,password:p2});
       if(d2.success){show("注册成功，正在跳转...",true);location.href="/my"}
       else show(d2.error||"注册失败",false);
     }
   }catch(e){show("网络错误，请重试",false)}
-  finally{btn.disabled=false;btn.textContent=old}
+  finally{btn.disabled=false;btn.innerHTML=old}
 });
 fetch("/api/me").then(function(r){return r.json()}).then(function(d){
-  if(d.success){show("已登录为 "+d.user.username+"，即将前往我的页面...",true);setTimeout(function(){location.href="/my"},1200)}
+  if(d.success){show("已登录为 "+d.user.username+"，即将前往我的页面...",true);go.disabled=true;setTimeout(function(){location.href="/my"},1200)}
 }).catch(function(){});
+var first=document.getElementById("lu");if(first)first.focus();
 })();
 </script>
 </body>
