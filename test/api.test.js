@@ -179,6 +179,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(home.text, /id="genModal"/);
     assert.match(home.text, /id="genConfirm"/);
     assert.equal((home.text.match(/id="expiryChips"/g) || []).length, 1);
+    assert.match(home.text, /生成后仍可随时调整/);
 
     for (const page of ['/login', '/my', '/settings', '/recover']) {
       const res = await client.get(page);
@@ -208,8 +209,18 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     // 删除确认使用站内样式化弹窗，而不是无法定制样式的原生 confirm。
     const myPage = await client.get('/my');
     assert.match(myPage.text, /id="delModal"/);
+    assert.match(myPage.text, /id="sort"/);
+    assert.match(myPage.text, /id="expiryModal"/);
+    assert.match(myPage.text, /id="expiryChips"/);
     assert.match(myPage.text, /btn-danger-solid/);
     assert.equal(myPage.text.includes('confirm('), false, 'my page should not use native confirm');
+    // 编辑页允许在创建后调整有效期，不再限制有效期只能创建时确定。
+    const editPage = await client.get('/edit/ABCDEFGH');
+    assert.equal(editPage.status, 200);
+    assert.match(editPage.text, /id="expiryChips"/);
+    assert.match(editPage.text, /id="expirySave"/);
+    assert.match(editPage.text, /api\/link\/expiry/);
+    assert.equal(editPage.text.includes('有效期在生成时确定，不能修改'), false);
     const themeCss = await client.get('/theme.css');
     assert.equal(themeCss.status, 200);
     assert.match(String(themeCss.headers.get('content-type')), /text\/css/, 'theme.css content type');
@@ -603,6 +614,75 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(my3.json.items[0].passwordProtected, true);
   });
 
+  await t.test('创建后可调整有效期，支持所有者与编辑密钥', async () => {
+    const page =
+      '<html><head><title>有效期调整</title></head><body>expiry update</body></html>';
+    const gen = await client.post('/generate', {
+      type: 'code',
+      code: page,
+      expiry: '1d',
+    });
+    assert.equal(gen.json.success, true, gen.text);
+    assert.equal(gen.json.expiry, '1d');
+    const code = gen.json.code;
+    const editKey = gen.json.editKey;
+
+    const noAuth = await anon.post('/api/link/expiry', { code, expiry: 'never' });
+    assert.equal(noAuth.json.success, false);
+    assert.match(noAuth.json.error, /无权修改/);
+
+    const wrongKey = await anon.post('/api/link/expiry', {
+      code,
+      key: 'wrong-edit-key-0000',
+      expiry: 'never',
+    });
+    assert.equal(wrongKey.json.success, false);
+
+    const invalid = await client.post('/api/link/expiry', { code, expiry: '2d' });
+    assert.equal(invalid.json.success, false);
+    const missing = await client.post('/api/link/expiry', { code });
+    assert.equal(missing.json.success, false);
+    assert.match(missing.json.error, /请选择有效期/);
+
+    const forever = await client.post('/api/link/expiry', { code, expiry: 'never' });
+    assert.equal(forever.json.success, true, forever.text);
+    assert.equal(forever.json.expiry, 'never');
+    assert.equal(forever.json.expiresAt, null);
+    assert.equal(forever.json.singleUse, false);
+    assert.ok(forever.json.updatedAt);
+
+    const month = await anon.post('/api/link/expiry', {
+      code,
+      key: editKey,
+      expiry: '30d',
+    });
+    assert.equal(month.json.success, true, month.text);
+    assert.equal(month.json.expiry, '30d');
+    assert.equal(month.json.singleUse, false);
+    const monthTtl = Date.parse(month.json.expiresAt) - Date.now();
+    assert.ok(
+      monthTtl > 29 * 24 * 60 * 60 * 1000 && monthTtl <= 30 * 24 * 60 * 60 * 1000,
+      '调整有效期应从修改时刻重新计时'
+    );
+
+    const once = await anon.post('/api/link/expiry', {
+      code,
+      key: editKey,
+      expiry: 'once',
+    });
+    assert.equal(once.json.success, true, once.text);
+    assert.equal(once.json.singleUse, true);
+    assert.ok(once.json.expiresAt);
+    const consumed = await anon.get('/p/' + code);
+    assert.equal(consumed.status, 200);
+
+    // 已消费的单次链接不能被“改成永久”复活。
+    const resurrect = await client.post('/api/link/expiry', { code, expiry: 'never' });
+    assert.equal(resurrect.json.success, false);
+    const stillGone = await anon.get('/p/' + code);
+    assert.equal(stillGone.status, 404);
+  });
+
   await t.test('并发生成相同内容只创建一个链接', async () => {
     const pageD = '<html><head><title>并发测试</title></head><body>D</body></html>';
     const results = await Promise.all(
@@ -699,6 +779,63 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
 
     const invalid = await client.json('/api/my?type=pdf');
     assert.equal(invalid.json.success, false);
+  });
+
+  await t.test('我的页面支持按创建时间、名称与到期时间排序', async () => {
+    const prefix = '排序测试 ' + Date.now().toString(36);
+    const specs = [
+      { name: prefix + ' Zeta', expiry: '30d', wait: true },
+      { name: prefix + ' Alpha', expiry: '1d', wait: true },
+      { name: prefix + ' Beta', expiry: '7d', wait: false },
+    ];
+    const created = [];
+    for (const spec of specs) {
+      const page = `<html><head><title>${spec.name}</title></head><body>${spec.name}</body></html>`;
+      const gen = await client.post('/generate', {
+        type: 'code',
+        code: page,
+        name: spec.name,
+        expiry: spec.expiry,
+      });
+      assert.equal(gen.json.success, true, gen.text);
+      created.push(gen.json.code);
+      if (spec.wait) await new Promise((resolve) => setTimeout(resolve, 8));
+    }
+
+    const q = '&q=' + encodeURIComponent(prefix);
+    const oldest = await client.json('/api/my?limit=10&sort=oldest' + q);
+    assert.equal(oldest.json.success, true, oldest.text);
+    assert.equal(oldest.json.sort, 'oldest');
+    assert.deepEqual(
+      oldest.json.items.map((item) => item.code),
+      created
+    );
+
+    const newest = await client.json('/api/my?limit=10&sort=newest' + q);
+    assert.deepEqual(
+      newest.json.items.map((item) => item.code),
+      [...created].reverse()
+    );
+
+    const byName = await client.json('/api/my?limit=10&sort=name' + q);
+    assert.deepEqual(
+      byName.json.items.map((item) => item.name),
+      [prefix + ' Alpha', prefix + ' Beta', prefix + ' Zeta']
+    );
+
+    const expiring = await client.json('/api/my?limit=10&sort=expiring' + q);
+    assert.deepEqual(
+      expiring.json.items.map((item) => item.code),
+      [created[1], created[2], created[0]]
+    );
+
+    const pageTwo = await client.json('/api/my?limit=1&offset=1&sort=name' + q);
+    assert.equal(pageTwo.json.items.length, 1);
+    assert.equal(pageTwo.json.items[0].name, prefix + ' Beta');
+
+    const invalidSort = await client.json('/api/my?sort=random');
+    assert.equal(invalidSort.json.success, false);
+    assert.match(invalidSort.json.error, /排序方式无效/);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {
@@ -1629,6 +1766,87 @@ test('旧用户快照不能生成恢复码、注销账号或继续改密', async
   assert.equal(output.changeRejected, true);
   assert.equal(output.oldStillWorks, true);
   assert.equal(output.newRejected, true);
+});
+
+test('改为单次链接时在途预览也会原子消耗', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-once-race-'));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+
+  const page =
+    '<html><head><title>并发单次</title></head><body>race preview</body></html>';
+  const script = `
+    const store = require('./src/store');
+    const bootstrap = require('./src/bootstrap');
+    const { createServer } = require('./src/app');
+    (async () => {
+      await bootstrap.init();
+      const server = createServer();
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', resolve);
+      });
+      const base = 'http://127.0.0.1:' + server.address().port;
+      const page = ${JSON.stringify(page)};
+      const gen = await fetch(base + '/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'code', code: page, expiry: '7d' }),
+      }).then((r) => r.json());
+      if (!gen.success) throw new Error('generate failed');
+
+      const original = store.pasteContent;
+      let release;
+      let markEntered;
+      const entered = new Promise((resolve) => { markEntered = resolve; });
+      const gate = new Promise((resolve) => { release = resolve; });
+      store.pasteContent = async function patchedPasteContent(paste) {
+        if (paste && paste.code === gen.code) {
+          markEntered();
+          await gate;
+        }
+        return original.call(store, paste);
+      };
+
+      const previewPromise = fetch(base + '/p/' + gen.code);
+      await entered;
+      const changed = await fetch(base + '/api/link/expiry', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: gen.code, key: gen.editKey, expiry: 'once' }),
+      }).then((r) => r.json());
+      release();
+      const first = await previewPromise;
+      const firstBody = await first.text();
+      const second = await fetch(base + '/p/' + gen.code);
+      const third = await fetch(base + '/p/' + gen.code);
+      console.log(JSON.stringify({
+        changed: changed.success,
+        first: first.status,
+        bodyMatched: firstBody === page,
+        second: second.status,
+        third: third.status,
+      }));
+      store.pasteContent = original;
+      server.close();
+    })().catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+  `;
+
+  const result = spawnSync(process.execPath, ['-e', script], {
+    cwd: ROOT,
+    env: { ...process.env, DATA_DIR: dataDir, TRUST_PROXY: '0' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.trim().split('\n');
+  const output = JSON.parse(lines[lines.length - 1]);
+  assert.equal(output.changed, true);
+  assert.equal(output.first, 200);
+  assert.equal(output.bodyMatched, true);
+  assert.equal(output.second, 404, '在途预览消耗后不应再次成功');
+  assert.equal(output.third, 404);
 });
 
 test('异步路由异常会被兜底捕获，服务保持可用', async (t) => {

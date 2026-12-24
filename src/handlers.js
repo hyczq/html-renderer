@@ -304,6 +304,11 @@ async function handleMy(req, res, url, user) {
   if (type && type !== 'all' && type !== 'code' && type !== 'url') {
     return sendJson(res, { success: false, error: '筛选类型无效' });
   }
+  const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
+  const sort = rawSort || 'newest';
+  if (!['newest', 'oldest', 'name', 'expiring'].includes(sort)) {
+    return sendJson(res, { success: false, error: '排序方式无效' });
+  }
   const items = store.listUserPastes(user.id).map((p) => ({
     code: p.code,
     editKey: p.editKey,
@@ -326,10 +331,38 @@ async function handleMy(req, res, url, user) {
       String(item.type || '').toLowerCase().includes(q)
     );
   });
+  const byNewest = (a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt)) || a.code.localeCompare(b.code);
+  const expiryTime = (item) => {
+    if (!item.expiresAt) return Infinity;
+    const ts = Date.parse(item.expiresAt);
+    return Number.isFinite(ts) ? ts : Infinity;
+  };
+  if (sort === 'oldest') {
+    filtered.sort((a, b) =>
+      String(a.createdAt).localeCompare(String(b.createdAt)) || a.code.localeCompare(b.code)
+    );
+  } else if (sort === 'name') {
+    filtered.sort((a, b) => {
+      const an = String(a.name || '').trim();
+      const bn = String(b.name || '').trim();
+      if (!an && !bn) return byNewest(a, b);
+      if (!an) return 1;
+      if (!bn) return -1;
+      return (
+        an.localeCompare(bn, 'zh-CN', { numeric: true, sensitivity: 'base' }) || byNewest(a, b)
+      );
+    });
+  } else if (sort === 'expiring') {
+    filtered.sort((a, b) => expiryTime(a) - expiryTime(b) || byNewest(a, b));
+  } else {
+    filtered.sort(byNewest);
+  }
   return sendJson(res, {
     success: true,
     total: items.length,
     matched: filtered.length,
+    sort,
     stats: pasteStats(items),
     items: filtered.slice(offset, offset + limit),
   });
@@ -659,6 +692,66 @@ async function handleLinkPassword(req, res, user) {
   }
 }
 
+/**
+ * 调整链接有效期：登录所有者或持有 editKey 均可操作。
+ * 所有有效期档位都从修改时刻重新计时；改为永久会清除到期时间。
+ * 必须在写锁内重新检查可用性，避免与单次访问消耗或过期清扫竞态而复活失效链接。
+ */
+async function handleLinkExpiry(req, res, user) {
+  if (rateLimited(req, 'link-expiry', 120, 60 * 60 * 1000)) {
+    return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return sendBodyError(res, req, e);
+  }
+  const code = String(body.code || '');
+  const key = String(req.headers['x-edit-key'] || body.key || '');
+  if (!CODE_RE.test(code)) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+  const paste = await store.readPaste(code);
+  if (!paste) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+
+  const byOwner = !!(user && paste.userId && paste.userId === user.id);
+  const byKey = !!key && keyEquals(key, paste.editKey);
+  if (!byOwner && !byKey) return sendJson(res, { success: false, error: '无权修改该链接' });
+
+  if (body.expiry === undefined || body.expiry === null || body.expiry === '') {
+    return sendJson(res, { success: false, error: '请选择有效期' });
+  }
+  const expiry = normalizeExpiry(body.expiry);
+  if (!expiry) return sendJson(res, { success: false, error: '有效期选项无效' });
+  const tier = config.LINK_EXPIRY[expiry];
+
+  try {
+    const outcome = await store.withLock(async () => {
+      const fresh = store.getPaste(code);
+      if (!store.isAvailable(fresh)) return { unavailable: true };
+      const now = Date.now();
+      const updated = await store.updatePasteLocked(code, {
+        expiry,
+        expiresAt: tier.ms === null ? null : new Date(now + tier.ms).toISOString(),
+        singleUse: !!tier.singleUse,
+        consumedAt: null,
+      });
+      return { paste: updated };
+    });
+    if (outcome.unavailable) {
+      return sendJson(res, { success: false, error: '页面不存在或已过期' });
+    }
+    return sendJson(res, {
+      success: true,
+      code,
+      updatedAt: outcome.paste.updatedAt,
+      ...publicPasteMeta(outcome.paste),
+    });
+  } catch (e) {
+    console.error('[link-expiry] failed', e);
+    return sendJson(res, { success: false, error: '操作失败，请重试' });
+  }
+}
+
 module.exports = {
   handleRegister,
   handleLogin,
@@ -675,4 +768,5 @@ module.exports = {
   handleSave,
   handleRename,
   handleLinkPassword,
+  handleLinkExpiry,
 };

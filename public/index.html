@@ -60,10 +60,6 @@
 .opt-row{display:flex;align-items:flex-start;gap:12px}
 .opt-row + .opt-row{margin-top:13px;padding-top:13px;border-top:1px dashed var(--bd)}
 .opt-label{display:flex;flex:none;align-items:center;gap:5px;width:76px;padding-top:7px;color:var(--txt2);font-size:12.5px;font-weight:650}
-.chips{display:flex;flex:1;flex-wrap:wrap;gap:7px}
-.chip{padding:7px 12px;border:1px solid var(--bd);border-radius:var(--r-pill);background:var(--card);color:var(--txt2);font-size:12.5px;font-weight:600;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),color .2s var(--ease),transform .18s var(--ease)}
-.chip:hover{border-color:var(--ac);color:var(--ac-text);transform:translateY(-1px)}
-.chip.active{border-color:transparent;background:var(--gr);color:#fff;box-shadow:0 5px 14px -5px rgba(37,99,235,.5)}
 .pw-line{display:flex;flex:1;align-items:center;flex-wrap:wrap;gap:8px;padding-top:2px}
 .switch{display:inline-flex;align-items:center;gap:7px;color:var(--txt2);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .switch input{width:16px;height:16px;accent-color:var(--ac)}
@@ -89,7 +85,6 @@
   .dropzone .di{width:44px;height:44px}
   .opt-row{flex-direction:column;gap:7px}
   .opt-label{width:auto;padding-top:0}
-  .chip{min-height:36px;padding:7px 13px}
   .pw-line{gap:8px}
   .pw-mode,.pw-custom{flex:1 1 100%;width:100%}
   .link-row{flex-direction:column;align-items:stretch}
@@ -180,7 +175,7 @@
     </div>
 
     <button class="btn btn-primary btn-block" id="genBtn" type="button"><span class="ico ico-sparkles" aria-hidden="true"></span>生成链接</button>
-    <p class="hint">点击生成后可设置有效期和访问密码 · 相同内容自动复用，不重复存储 · Ctrl/⌘ + Enter 快速生成</p>
+    <p class="hint">点击生成后可设置有效期和访问密码；生成后仍可随时调整 · 相同内容自动复用 · Ctrl/⌘ + Enter 快速生成</p>
     <div class="result" id="genResult" role="status" aria-live="polite"><div class="result-inner"></div></div>
   </main>
 
@@ -220,7 +215,7 @@
           <button class="btn btn-ghost btn-sm" id="pwShow" type="button" hidden><span class="ico ico-eye" aria-hidden="true"></span>显示</button>
         </div>
       </div>
-      <p class="hint" id="expiryHint">默认 7 天，过期后平台自动删除且无法恢复。</p>
+      <p class="hint" id="expiryHint">默认 7 天，过期后平台自动删除且无法恢复；生成后仍可在编辑页或“我的页面”调整。</p>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="genCancel" type="button">取消</button>
@@ -395,6 +390,7 @@ var defaultExpiry=(document.querySelector('meta[name="default-expiry"]')||{}).co
 var curExpiry=defaultExpiry;
 var chips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var EXPIRY_HINT={once:"首次打开后立即失效；聊天软件的链接预览也可能消耗。7 天内未访问也会自动过期。","1d":"生成后 1 天过期，到期自动删除。","7d":"生成后 7 天过期，到期自动删除。","30d":"生成后 30 天过期，到期自动删除。","1y":"生成后 1 年过期，到期自动删除。",never:"永久有效，不会自动删除。"};
+var EXPIRY_NOTE=" 生成后仍可在编辑页或“我的页面”调整。";
 function setExpiry(chip,focus){
   curExpiry=chip.getAttribute("data-expiry");
   chips.forEach(function(c){
@@ -404,7 +400,7 @@ function setExpiry(chip,focus){
     c.tabIndex=on?0:-1;
   });
   var hint=document.getElementById("expiryHint");
-  if(hint)hint.textContent=EXPIRY_HINT[curExpiry]||"";
+  if(hint)hint.textContent=(EXPIRY_HINT[curExpiry]||"")+EXPIRY_NOTE;
   if(focus)chip.focus();
 }
 chips.forEach(function(chip,i){
@@ -423,7 +419,7 @@ chips.forEach(function(chip,i){
   });
 });
 var defaultHint=document.getElementById("expiryHint");
-if(defaultHint)defaultHint.textContent=EXPIRY_HINT[curExpiry]||defaultHint.textContent;
+if(defaultHint)defaultHint.textContent=(EXPIRY_HINT[curExpiry]||"")+EXPIRY_NOTE;
 var pwToggle=document.getElementById("pwToggle");
 var pwMode=document.getElementById("pwMode");
 var pwCustom=document.getElementById("pwCustom");

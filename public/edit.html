@@ -24,6 +24,11 @@
 .ls-item{flex:1 1 220px;padding:9px 12px;border:1px solid var(--bd);border-radius:var(--r-sm);background:var(--card)}
 .ls-item span{display:block;color:var(--txt3);font-size:11px;font-weight:700;letter-spacing:.3px}
 .ls-item strong{display:block;margin-top:3px;font-size:13px;font-weight:600;word-break:break-word}
+.ls-panel{margin-top:14px;padding-top:14px;border-top:1px dashed var(--bd)}
+.ls-panel-title{display:flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--txt2);font-size:12.5px;font-weight:700}
+.ls-panel-title .ico{color:var(--ac)}
+.ls-panel .chips{margin-bottom:10px}
+.ls-panel .ls-controls{margin-top:0}
 .ls-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .pw-input-wrap{position:relative;flex:1 1 240px;min-width:0}
 .pw-input-wrap .input{width:100%;padding-right:46px}
@@ -88,19 +93,37 @@
     <details class="link-settings" id="linkSettings">
       <summary><span class="ico ico-lock" aria-hidden="true"></span>有效期与访问密码</summary>
       <div class="ls-grid">
-        <div class="ls-item"><span>有效期</span><strong id="expiryText">—</strong></div>
+        <div class="ls-item"><span>当前有效期</span><strong id="expiryText">—</strong></div>
         <div class="ls-item"><span>访问密码</span><strong id="pwState">—</strong></div>
       </div>
-      <div class="ls-controls">
-        <div class="pw-input-wrap">
-          <input class="input" id="pwInput" type="password" maxlength="64" placeholder="输入 6-64 位自定义密码；留空则自动生成 6 位" aria-label="新访问密码" autocomplete="new-password" spellcheck="false">
-          <button class="eye-btn" id="pwInputToggle" type="button" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button>
+      <div class="ls-panel">
+        <div class="ls-panel-title"><span class="ico ico-clock" aria-hidden="true"></span>调整有效期</div>
+        <div class="chips" id="expiryChips" role="radiogroup" aria-label="调整链接有效期">
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="once" disabled>单次</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="1d" disabled>1 天</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="7d" disabled>7 天</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="30d" disabled>30 天</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="1y" disabled>1 年</button>
+          <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="never" disabled>永久</button>
         </div>
-        <button class="btn btn-ghost" id="pwReset" type="button" disabled><span class="ico ico-key" aria-hidden="true"></span>生成 / 重置密码</button>
-        <button class="btn btn-ghost" id="pwOff" type="button" style="display:none" disabled><span class="ico ico-lock" aria-hidden="true"></span>关闭密码</button>
+        <div class="ls-controls">
+          <button class="btn btn-ghost" id="expirySave" type="button" disabled><span class="ico ico-check" aria-hidden="true"></span>更新有效期</button>
+        </div>
+        <div class="notice ls-msg" id="expiryMsg" role="status" aria-live="polite" hidden></div>
       </div>
-      <div class="notice ls-msg" id="pwMsg" role="status" aria-live="polite" hidden></div>
-      <p class="hint" style="margin-top:10px">重置后旧密码立即失效；新密码只显示一次。有效期在生成时确定，不能修改。</p>
+      <div class="ls-panel">
+        <div class="ls-panel-title"><span class="ico ico-lock" aria-hidden="true"></span>访问密码</div>
+        <div class="ls-controls">
+          <div class="pw-input-wrap">
+            <input class="input" id="pwInput" type="password" maxlength="64" placeholder="输入 6-64 位自定义密码；留空则自动生成 6 位" aria-label="新访问密码" autocomplete="new-password" spellcheck="false">
+            <button class="eye-btn" id="pwInputToggle" type="button" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button>
+          </div>
+          <button class="btn btn-ghost" id="pwReset" type="button" disabled><span class="ico ico-key" aria-hidden="true"></span>生成 / 重置密码</button>
+          <button class="btn btn-ghost" id="pwOff" type="button" style="display:none" disabled><span class="ico ico-lock" aria-hidden="true"></span>关闭密码</button>
+        </div>
+        <div class="notice ls-msg" id="pwMsg" role="status" aria-live="polite" hidden></div>
+      </div>
+      <p class="hint" style="margin-top:10px">调整有效期会从当前时间重新计时；改为永久后不会自动过期。重置密码后旧密码立即失效，新密码只显示一次。</p>
     </details>
     <div class="field">
       <label for="nm">页面名称（方便日后查找）</label>
@@ -138,6 +161,9 @@ var saveState=document.getElementById("saveState");
 var svbDefault='<span class="ico ico-check" aria-hidden="true"></span>保存修改';
 var dirty=false,loaded=false,failed=false,saving=false,editVersion=0;
 var linkInfo=null;
+var expiryBusy=false,expirySel="never";
+var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
+var expirySave=document.getElementById("expirySave");
 var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
 var warnBytes=Math.floor(maxBytes*0.9);
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -161,7 +187,21 @@ function updateSaveState(){
   else{saveState.textContent="已保存";saveState.className="save-state saved"}
 }
 function fmtDate(v){try{var d=new Date(v);if(isNaN(d))return String(v);function p(n){return n<10?"0"+n:""+n}return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())}catch(e){return String(v)}}
-function renderLinkInfo(){
+function setExpirySelection(expiry,focus){
+  expirySel=expiry;
+  expiryChips.forEach(function(c){
+    var on=c.getAttribute("data-expiry")===expiry;
+    c.classList.toggle("active",on);
+    c.setAttribute("aria-checked",on?"true":"false");
+    c.tabIndex=on?0:-1;
+    if(on&&focus&&!c.disabled)c.focus();
+  });
+}
+function syncExpiryControls(){
+  expiryChips.forEach(function(c){c.disabled=!loaded||expiryBusy});
+  expirySave.disabled=!loaded||expiryBusy;
+}
+function renderLinkInfo(syncSelection){
   if(!linkInfo)return;
   var e=document.getElementById("expiryText");
   if(linkInfo.singleUse)e.textContent="单次访问（首次打开后失效；7 天内未访问也会过期）";
@@ -169,6 +209,8 @@ function renderLinkInfo(){
   else e.textContent="至 "+fmtDate(linkInfo.expiresAt)+"（到期自动删除）";
   document.getElementById("pwState").textContent=linkInfo.passwordProtected?"已开启":"未开启";
   document.getElementById("pwOff").style.display=linkInfo.passwordProtected?"":"none";
+  if(syncSelection)setExpirySelection(linkInfo.expiry||"never",false);
+  syncExpiryControls();
 }
 function markDirty(){if(!loaded)return;editVersion++;dirty=true;updateSize();updateSaveState()}
 ta.addEventListener("input",markDirty);
@@ -198,11 +240,45 @@ fetch("/api/get?code="+encodeURIComponent(code),{headers:{"X-Edit-Key":key}}).th
   if(d.success){
     ta.value=d.html;nm.value=d.name||"";
     if(d.name)document.title=d.name+" - 编辑";
-    loaded=true;dirty=false;failed=false;editVersion=0;document.getElementById("pwReset").disabled=false;document.getElementById("pwOff").disabled=false;updateSize();updateSaveState();linkInfo=d;renderLinkInfo();
+    loaded=true;dirty=false;failed=false;editVersion=0;document.getElementById("pwReset").disabled=false;document.getElementById("pwOff").disabled=false;updateSize();updateSaveState();linkInfo=d;renderLinkInfo(true);
   }else{
     failed=true;loaded=false;ta.value="";ta.disabled=true;updateSaveState();sts("加载失败："+(d.error||"未知错误"),"error");
   }
 }).catch(function(){failed=true;loaded=false;ta.value="";ta.disabled=true;updateSaveState();sts("网络错误","error")});
+expiryChips.forEach(function(chip,i){
+  chip.addEventListener("click",function(){setExpirySelection(chip.getAttribute("data-expiry"),false)});
+  chip.addEventListener("keydown",function(e){
+    if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft"&&e.key!=="Home"&&e.key!=="End")return;
+    e.preventDefault();
+    var next=i;
+    if(e.key==="ArrowRight")next=(i+1)%expiryChips.length;
+    if(e.key==="ArrowLeft")next=(i-1+expiryChips.length)%expiryChips.length;
+    if(e.key==="Home")next=0;
+    if(e.key==="End")next=expiryChips.length-1;
+    setExpirySelection(expiryChips[next].getAttribute("data-expiry"),true);
+  });
+});
+expirySave.addEventListener("click",function(){
+  if(!loaded||expiryBusy)return;
+  var btn=this,old=btn.innerHTML;
+  expiryBusy=true;syncExpiryControls();btn.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>处理中...';
+  var msg=document.getElementById("expiryMsg");
+  var updated=false;
+  fetch("/api/link/expiry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code,key:key,expiry:expirySel})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){sts(d.error||"操作失败","error");return}
+      linkInfo=Object.assign({},linkInfo,{
+        expiry:d.expiry,expiresAt:d.expiresAt,singleUse:d.singleUse,
+        consumedAt:d.consumedAt,views:d.views,passwordProtected:d.passwordProtected
+      });
+      updated=true;
+      msg.hidden=false;msg.className="notice ls-msg";
+      msg.innerHTML='<span class="ico ico-check-circle" aria-hidden="true"></span><span>有效期已更新</span>';
+      sts("有效期已更新","success");
+    }).catch(function(){sts("网络错误，请重试","error")}).finally(function(){
+      expiryBusy=false;btn.innerHTML=old;renderLinkInfo(updated);
+    });
+});
 svb.addEventListener("click",async function(){
   if(!loaded||saving||!dirty)return;
   var saveVersion=editVersion;
@@ -234,7 +310,7 @@ document.getElementById("pwReset").addEventListener("click",function(){
   if(action==="set")payload.password=v;
   fetch("/api/link/password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}).then(function(r){return r.json()}).then(function(d){
     if(!d.success){sts(d.error||"操作失败","error");return}
-    linkInfo=linkInfo||{};linkInfo.passwordProtected=d.passwordProtected;renderLinkInfo();
+    linkInfo=linkInfo||{};linkInfo.passwordProtected=d.passwordProtected;renderLinkInfo(false);
     var msg=document.getElementById("pwMsg");msg.hidden=false;msg.className="notice ls-msg";
     if(d.password){
       msg.innerHTML='<span class="ico ico-check-circle" aria-hidden="true"></span><span>新密码（仅显示一次）：<code class="pw-code">'+esc(d.password)+'</code></span> <button class="btn btn-ghost btn-sm" id="pwCopy" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制</button>';
@@ -249,7 +325,7 @@ document.getElementById("pwOff").addEventListener("click",function(){
   var btn=this;btn.disabled=true;var old=btn.innerHTML;btn.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>处理中...';
   fetch("/api/link/password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code,key:key,action:"remove"})}).then(function(r){return r.json()}).then(function(d){
     if(!d.success){sts(d.error||"操作失败","error");return}
-    linkInfo=linkInfo||{};linkInfo.passwordProtected=false;renderLinkInfo();
+    linkInfo=linkInfo||{};linkInfo.passwordProtected=false;renderLinkInfo(false);
     var msg=document.getElementById("pwMsg");msg.hidden=false;msg.className="notice ls-msg";
     msg.innerHTML='<span class="ico ico-check-circle" aria-hidden="true"></span><span>已关闭访问密码</span>';
   }).catch(function(){sts("网络错误，请重试","error")}).finally(function(){btn.disabled=false;btn.innerHTML=old});

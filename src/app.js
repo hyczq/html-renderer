@@ -168,8 +168,12 @@ async function servePreview(req, res, code, preview = false) {
   // hash 已知时先判断缓存，避免 304 还去读 2MB 正文。
   const hashEtag = paste.hash ? '"' + paste.hash + '"' : '';
   if (!paste.singleUse && hashEtag && String(req.headers['if-none-match'] || '').includes(hashEtag)) {
-    res.writeHead(304, { ETag: hashEtag, 'Cache-Control': 'no-cache' });
-    return res.end();
+    // 与有效期调整并发时以最新状态为准，避免把刚改为单次的链接当普通缓存命中。
+    const latest = store.getPaste(code);
+    if (store.isAvailable(latest) && !latest.singleUse) {
+      res.writeHead(304, { ETag: hashEtag, 'Cache-Control': 'no-cache' });
+      return res.end();
+    }
   }
 
   // 先确认正文可读，再原子消耗单次链接：避免 blob 异常时把链接白烧掉。
@@ -179,9 +183,17 @@ async function servePreview(req, res, code, preview = false) {
     console.error('[preview] blob missing', code, paste.hash);
     return sendText(res, '页面内容不可用，请从备份恢复', 500);
   }
-  if (paste.singleUse && req.method !== 'HEAD') {
+  let served = paste;
+  if (req.method === 'HEAD') {
+    const latest = store.getPaste(code);
+    if (!store.isAvailable(latest)) return sendNotFound(req, res, preview);
+    served = latest;
+  } else {
+    // 总是进入写锁并以最新记录为准：即使请求开始后才被改为单次链接，
+    // 这次成功预览也会原子消耗它，不会出现改单次后仍能重复打开的窗口。
     const consumed = await store.consumeSingleUse(code);
     if (!consumed) return sendNotFound(req, res, preview);
+    served = consumed;
   }
   const etag = hashEtag || '"' + store.sha256(html) + '"';
   const headers = {
@@ -189,7 +201,7 @@ async function servePreview(req, res, code, preview = false) {
     'Referrer-Policy': 'no-referrer',
     'X-Frame-Options': 'DENY',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Cache-Control': paste.singleUse ? 'no-store' : 'no-cache',
+    'Cache-Control': served.singleUse ? 'no-store' : 'no-cache',
     ETag: etag,
   };
   return sendHtml(res, html, headers);
@@ -370,6 +382,9 @@ async function handleRequest(req, res) {
       }
       if (pathname === '/api/link/password') {
         return handlers.handleLinkPassword(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/link/expiry') {
+        return handlers.handleLinkExpiry(req, res, await auth.currentUser(req));
       }
       return sendJson(res, { success: false, error: 'Not Found' }, 404);
     }

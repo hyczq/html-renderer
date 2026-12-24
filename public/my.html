@@ -28,6 +28,7 @@
 .refresh-btn{width:44px;height:44px;border-radius:13px}
 .refresh-btn .ico{transition:transform .3s var(--ease)}
 .refresh-btn.spinning .ico{animation:spin .8s linear infinite}
+.sort-select{flex:none;width:128px;height:44px;min-height:44px;padding:0 32px 0 12px;font-size:12.5px;border-radius:13px}
 .count{flex:none;color:var(--txt3);font-size:11.5px;white-space:nowrap}
 .filters{margin-bottom:14px}
 .list{display:flex;flex-direction:column;gap:10px}
@@ -51,6 +52,7 @@
 .pw-secret{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:8px;background:var(--info-bg);color:var(--ac-text);font-family:var(--mono);font-size:16px;font-weight:700;letter-spacing:.16em}
 .pw-actions{flex-wrap:wrap}
 .pw-actions .btn-danger{margin-right:auto}
+.expiry-chips{flex:none;margin-top:14px}
 .more{display:none;width:100%;margin-top:12px}
 .list .empty{padding:44px 16px}
 .list .empty .btn{margin-top:12px}
@@ -75,6 +77,7 @@
   .toolbar{flex-wrap:wrap;gap:8px}
   .search-wrap{flex:1 1 100%}
   .refresh-btn{width:42px;height:42px}
+  .sort-select{flex:1 1 auto;width:auto;min-width:0;height:42px;min-height:42px}
   .count{margin-left:auto}
   .filters .fbtn{min-height:36px;padding:8px 4px}
   .item{padding:14px}
@@ -132,6 +135,12 @@
         <span class="search-icon ico ico-search" aria-hidden="true"></span>
         <input class="input search-input" id="q" placeholder="搜索名称 / code / 类型（按 / 聚焦）" aria-label="搜索页面" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       </div>
+      <select class="input sort-select" id="sort" aria-label="排序方式">
+        <option value="newest">最新创建</option>
+        <option value="oldest">最早创建</option>
+        <option value="expiring">最快到期</option>
+        <option value="name">按名称</option>
+      </select>
       <button class="icon-btn refresh-btn" id="refresh" type="button" title="刷新列表" aria-label="刷新列表"><span class="ico ico-refresh" aria-hidden="true"></span></button>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
@@ -188,11 +197,32 @@
   </div>
 </div>
 
+<div class="modal" id="expiryModal" role="dialog" aria-modal="true" aria-labelledby="expiryTitle" aria-describedby="expiryDesc">
+  <div class="modal-card">
+    <div class="modal-title" id="expiryTitle"><span class="ico ico-clock" aria-hidden="true"></span>链接有效期</div>
+    <p class="modal-desc" id="expiryDesc"></p>
+    <div class="chips expiry-chips" id="expiryChips" role="radiogroup" aria-label="选择链接有效期">
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="once">单次</button>
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="1d">1 天</button>
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="7d">7 天</button>
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="30d">30 天</button>
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="1y">1 年</button>
+      <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="never">永久</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="expiryCancel" type="button">取消</button>
+      <button class="btn btn-primary" id="expirySave" type="button">保存有效期</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function previewBase(){var m=document.querySelector('meta[name="preview-origin"]');return (m&&m.content)?m.content:location.origin}
-var all=[], total=0, matched=0, stats={count:0,bytes:0}, curFilter="all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false;
+var sortEl=document.getElementById("sort");
+var all=[], total=0, matched=0, stats={count:0,bytes:0}, curFilter="all", curSort=sortEl.value||"newest", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never";
+var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
 function pad(n){return n<10?"0"+n:""+n}
@@ -204,6 +234,9 @@ function expiryLabel(x){
   if(isNaN(d))return "有效期至 "+x.expiresAt;
   var left=Math.ceil((d.getTime()-Date.now())/86400000);
   return "有效期至 "+fmtDate(x.expiresAt)+(left>0?"（剩 "+left+" 天）":"");
+}
+function expiryTierLabel(key){
+  return {once:"单次访问","1d":"1 天","7d":"7 天","30d":"30 天","1y":"1 年",never:"永久有效"}[key]||"7 天";
 }
 function copyFeedback(btn){
   if(!btn)return;
@@ -295,8 +328,9 @@ function render(){
     var rn=document.createElement("button");rn.className="btn btn-ghost btn-sm act";rn.type="button";rn.innerHTML='<span class="ico ico-edit" aria-hidden="true"></span>重命名';rn.onclick=function(){openRename(x,rn)};
     var cp=document.createElement("button");cp.className="btn btn-ghost btn-sm act";cp.type="button";cp.innerHTML='<span class="ico ico-copy" aria-hidden="true"></span>复制链接';cp.onclick=function(){copyText(previewBase()+"/p/"+x.code,cp)};
     var pw=document.createElement("button");pw.className="btn btn-ghost btn-sm act";pw.type="button";pw.innerHTML='<span class="ico ico-lock" aria-hidden="true"></span>密码';pw.onclick=function(){openPassword(x,pw)};
+    var ex=document.createElement("button");ex.className="btn btn-ghost btn-sm act";ex.type="button";ex.innerHTML='<span class="ico ico-clock" aria-hidden="true"></span>有效期';ex.onclick=function(){openExpiry(x,ex)};
     var dl=document.createElement("button");dl.className="btn btn-danger btn-sm act";dl.type="button";dl.innerHTML='<span class="ico ico-trash" aria-hidden="true"></span>删除';dl.onclick=function(){openDelete(x,dl)};
-    ib.appendChild(pv);ib.appendChild(ed);ib.appendChild(rn);ib.appendChild(cp);ib.appendChild(pw);ib.appendChild(dl);
+    ib.appendChild(pv);ib.appendChild(ed);ib.appendChild(rn);ib.appendChild(cp);ib.appendChild(ex);ib.appendChild(pw);ib.appendChild(dl);
     el.appendChild(top);el.appendChild(meta);el.appendChild(ib);
     frag.appendChild(el);
   });
@@ -360,6 +394,53 @@ function setPassword(action){
       render();done();
     }).catch(function(){toast("网络错误，请重试","error");done()});
 }
+function setExpiryChip(expiry,focus){
+  expirySel=expiry;
+  expiryChips.forEach(function(c){
+    var on=c.getAttribute("data-expiry")===expiry;
+    c.classList.toggle("active",on);
+    c.setAttribute("aria-checked",on?"true":"false");
+    c.tabIndex=on?0:-1;
+    if(on&&focus)c.focus();
+  });
+}
+function openExpiry(x,btn){
+  expiryTarget=x;expiryTrigger=btn||null;expiryBusy=false;
+  document.getElementById("expiryDesc").textContent="当前档位："+expiryTierLabel(x.expiry||"never")+"（"+expiryLabel(x)+"）。保存后从当前时间重新计时；改为永久则不会自动过期。";
+  setExpiryChip(x.expiry||"never",false);
+  var save=document.getElementById("expirySave");save.disabled=false;save.textContent="保存有效期";
+  var m=document.getElementById("expiryModal");
+  m.classList.add("show");document.body.style.overflow="hidden";
+  setTimeout(function(){var a=document.querySelector("#expiryChips .chip.active");if(a)a.focus()},50);
+}
+function closeExpiry(force){
+  if(expiryBusy&&!force)return;
+  document.getElementById("expiryModal").classList.remove("show");
+  document.body.style.overflow="";
+  expiryTarget=null;
+  var trigger=expiryTrigger;expiryTrigger=null;
+  if(trigger&&trigger.focus){try{trigger.focus()}catch(e){}}
+}
+function saveExpiry(){
+  if(!expiryTarget||expiryBusy)return;
+  var x=expiryTarget;
+  var btn=document.getElementById("expirySave");
+  expiryBusy=true;btn.disabled=true;btn.textContent="处理中...";
+  var ok=false;
+  fetch("/api/link/expiry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:x.code,expiry:expirySel})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){toast(d.error||"操作失败","error");return}
+      x.expiry=d.expiry;x.expiresAt=d.expiresAt;x.singleUse=d.singleUse;
+      x.consumedAt=d.consumedAt;x.views=d.views;x.passwordProtected=d.passwordProtected;x.updatedAt=d.updatedAt;
+      ok=true;
+    }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){
+      expiryBusy=false;btn.disabled=false;btn.textContent="保存有效期";
+      if(ok){
+        closeExpiry(true);toast("有效期已更新","success");
+        if(curSort==="expiring")load(true);else render();
+      }
+    });
+}
 function openRename(x,btn){
   renameTarget=x;renameTrigger=btn||null;
   var m=document.getElementById("modal"),inp=document.getElementById("mname");
@@ -385,7 +466,7 @@ function saveRename(){
         renameTarget.name=d.name||"";
         toast(d.name?"已重命名":"已清除名称","success");
         closeRename();
-        if((document.getElementById("q").value||"").trim())load(true);else render();
+        if((document.getElementById("q").value||"").trim()||curSort==="name")load(true);else render();
       }
       else toast(d.error||"重命名失败","error");
     }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){btn.disabled=false;btn.textContent="保存"});
@@ -446,7 +527,7 @@ function load(reset){
     more.textContent="加载中...";
   }
   var offset=reset?0:all.length;
-  var params="offset="+offset+"&limit=50";
+  var params="offset="+offset+"&limit=50&sort="+encodeURIComponent(curSort);
   var q=(document.getElementById("q").value||"").trim();
   if(q)params+="&q="+encodeURIComponent(q);
   if(curFilter!=="all")params+="&type="+encodeURIComponent(curFilter);
@@ -478,6 +559,7 @@ document.querySelectorAll(".fbtn").forEach(function(b){
 });
 document.getElementById("more").addEventListener("click",function(){load(false)});
 document.getElementById("refresh").addEventListener("click",function(){load(true)});
+sortEl.addEventListener("change",function(){curSort=this.value;load(true)});
 document.getElementById("pwNewToggle").addEventListener("click",function(){
   var inp=document.getElementById("pwNew");var show=inp.type==="password";inp.type=show?"text":"password";setPwToggle(show);inp.focus();
 });
@@ -489,6 +571,22 @@ document.getElementById("pwCancel").addEventListener("click",function(){closePas
 document.getElementById("pwSave").addEventListener("click",function(){var v=document.getElementById("pwNew").value;setPassword(v?"set":"generate")});
 document.getElementById("pwRemove").addEventListener("click",function(){setPassword("remove")});
 document.getElementById("pwModal").addEventListener("click",function(e){if(e.target===this)closePassword()});
+expiryChips.forEach(function(chip,i){
+  chip.addEventListener("click",function(){setExpiryChip(chip.getAttribute("data-expiry"),false)});
+  chip.addEventListener("keydown",function(e){
+    if(e.key!=="ArrowRight"&&e.key!=="ArrowLeft"&&e.key!=="Home"&&e.key!=="End")return;
+    e.preventDefault();
+    var next=i;
+    if(e.key==="ArrowRight")next=(i+1)%expiryChips.length;
+    if(e.key==="ArrowLeft")next=(i-1+expiryChips.length)%expiryChips.length;
+    if(e.key==="Home")next=0;
+    if(e.key==="End")next=expiryChips.length-1;
+    setExpiryChip(expiryChips[next].getAttribute("data-expiry"),true);
+  });
+});
+document.getElementById("expiryCancel").addEventListener("click",function(){closeExpiry()});
+document.getElementById("expirySave").addEventListener("click",saveExpiry);
+document.getElementById("expiryModal").addEventListener("click",function(e){if(e.target===this)closeExpiry()});
 document.getElementById("mcancel").addEventListener("click",closeRename);
 document.getElementById("msave").addEventListener("click",saveRename);
 document.getElementById("modal").addEventListener("click",function(e){if(e.target===this)closeRename()});
@@ -500,7 +598,7 @@ document.getElementById("mname").addEventListener("keydown",function(e){
   if(e.key==="Escape"){e.preventDefault();closeRename()}
 });
 function activeModal(){
-  var ids=["pwModal","delModal","modal"];
+  var ids=["expiryModal","pwModal","delModal","modal"];
   for(var i=0;i<ids.length;i++){
     var el=document.getElementById(ids[i]);
     if(el&&el.classList.contains("show"))return el;
@@ -513,6 +611,7 @@ document.addEventListener("keydown",function(e){
     if(e.key==="Tab"){HR.trapFocus(e,modal.querySelector(".modal-card"));return}
     if(e.key==="Escape"){
       if(modal.id==="pwModal"){e.preventDefault();closePassword()}
+      else if(modal.id==="expiryModal"){e.preventDefault();closeExpiry()}
       else if(modal.id==="delModal"){e.preventDefault();closeDelete()}
       else if(modal.id==="modal"){e.preventDefault();closeRename()}
       return;
