@@ -395,6 +395,9 @@ async function handleRequest(req, res) {
       if (pathname === '/api/star') {
         return handlers.handleStar(req, res, await auth.currentUser(req));
       }
+      if (pathname === '/api/link/tags') {
+        return handlers.handleLinkTags(req, res, await auth.currentUser(req));
+      }
       return sendJson(res, { success: false, error: 'Not Found' }, 404);
     }
 

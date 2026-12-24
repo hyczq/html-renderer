@@ -54,6 +54,9 @@
 .ih{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .code{padding:2px 8px;border-radius:7px;background:var(--info-bg);color:var(--ac-text);font-family:var(--mono);font-size:11.5px;font-weight:650}
 .meta{margin-top:8px;color:var(--txt3);font-size:11.5px;line-height:1.6}
+.tag-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag-chip{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border:1px solid var(--info-bd);border-radius:7px;background:var(--info-bg);color:var(--ac-text);font:inherit;font-size:11px;font-weight:600;line-height:1.4;cursor:pointer;appearance:none}
+.tag-chip:hover{border-color:var(--ac);filter:brightness(1.05)}
 .ib{display:flex;gap:7px;margin-top:13px;flex-wrap:wrap}
 .ib .act{min-height:36px;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:600}
 .badge-lock{background:var(--warn-bg);color:var(--warn-text)}
@@ -114,6 +117,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .star-btn{width:36px;height:36px}
   .ib{gap:6px;margin-top:11px}
   .ib .act{min-height:38px;padding:8px 11px;font-size:11.5px}
+  .tag-chip{min-height:36px;padding:5px 10px;font-size:11.5px}
   .more{min-height:44px}
   .batch-bar{flex-wrap:wrap;width:calc(100vw - 20px);bottom:calc(10px + env(safe-area-inset-bottom));padding:10px}
   .batch-info{flex:1 1 100%}
@@ -171,7 +175,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
     <div class="toolbar">
       <div class="search-wrap">
         <span class="search-icon ico ico-search" aria-hidden="true"></span>
-        <input class="input search-input" id="q" placeholder="搜索名称 / code / 类型（按 / 聚焦）" aria-label="搜索页面" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+        <input class="input search-input" id="q" placeholder="搜索名称 / code / 标签 / 类型（按 / 聚焦）" aria-label="搜索页面" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
       </div>
       <select class="input sort-select" id="sort" aria-label="排序方式">
         <option value="newest">最新创建</option>
@@ -280,6 +284,18 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   </div>
 </div>
 
+<div class="modal" id="tagModal" role="dialog" aria-modal="true" aria-labelledby="tagTitle" aria-describedby="tagDesc">
+  <div class="modal-card">
+    <div class="modal-title" id="tagTitle"><span class="ico ico-tag" aria-hidden="true"></span>编辑标签</div>
+    <p class="modal-desc" id="tagDesc">用逗号分隔标签，最多 5 个，每个 1-24 位中英文、数字、下划线或短横线。</p>
+    <input class="input" id="tagInput" style="margin-top:12px" maxlength="160" placeholder="例如：工作,演示,客户" aria-label="页面标签" autocomplete="off" spellcheck="false">
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="tagCancel" type="button">取消</button>
+      <button class="btn btn-primary" id="tagSave" type="button">保存标签</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -287,7 +303,7 @@ function previewBase(){var m=document.querySelector('meta[name="preview-origin"]
 var sortEl=document.getElementById("sort");
 var statusEl=document.getElementById("status");
 var BATCH_LIMIT=200;
-var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false;
+var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false, tagTarget=null, tagTrigger=null, tagBusy=false, focusAfterLoad=null;
 var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
@@ -442,12 +458,17 @@ function render(){
       var c=document.getElementById("clear");
       if(c)c.addEventListener("click",function(){clearFilters()});
     }
+    if(focusAfterLoad){
+      focusAfterLoad=null;
+      var focusInput=document.getElementById("q");
+      if(focusInput){try{focusInput.focus()}catch(e){}}
+    }
     return;
   }
   var frag=document.createDocumentFragment();
   all.forEach(function(x){
     var picked=batchMode&&batchSelected.has(x.code);
-    var el=document.createElement("article");el.className="item"+(picked?" selected":"");
+    var el=document.createElement("article");el.className="item"+(picked?" selected":"");el.setAttribute("data-code",x.code);
     var top=document.createElement("div");top.className="item-top";
     var main=document.createElement(batchMode?"label":"div");main.className="item-main"+(batchMode?" pickable":"");
     if(batchMode){
@@ -483,19 +504,40 @@ function render(){
     var code=document.createElement("span");code.className="code";code.textContent=x.code;
     meta.appendChild(code);
     meta.appendChild(document.createTextNode(" "+fmtSize(x.size)+" · "+expiryLabel(x)+" · 访问 "+Number(x.views||0)+" 次 · 创建于 "+fmtDate(x.createdAt)+(x.updatedAt&&x.updatedAt!==x.createdAt?" · 更新于 "+fmtDate(x.updatedAt):"")));
+    var tagList=null;
+    if(Array.isArray(x.tags)&&x.tags.length){
+      tagList=document.createElement("div");tagList.className="tag-list";
+      x.tags.forEach(function(t){
+        var chip=document.createElement("button");chip.type="button";chip.className="tag-chip";chip.textContent="#"+t;chip.title="搜索标签 "+t;
+        chip.setAttribute("aria-label","按标签 #"+t+" 搜索");
+        chip.onclick=function(){var qEl=document.getElementById("q");qEl.value=t;qEl.focus();load(true)};
+        tagList.appendChild(chip);
+      });
+    }
     var ib=document.createElement("div");ib.className="ib";
     var pv=document.createElement("a");pv.className="btn btn-ghost btn-sm act";pv.href=previewBase()+"/p/"+encodeURIComponent(x.code);pv.target="_blank";pv.rel="noopener";pv.innerHTML='<span class="ico ico-external" aria-hidden="true"></span>预览';
     var ed=document.createElement("a");ed.className="btn btn-ghost btn-sm act";ed.href="/edit/"+encodeURIComponent(x.code)+"#key="+encodeURIComponent(x.editKey);ed.target="_blank";ed.rel="noopener";ed.innerHTML='<span class="ico ico-code" aria-hidden="true"></span>编辑';
     var rn=document.createElement("button");rn.className="btn btn-ghost btn-sm act";rn.type="button";rn.innerHTML='<span class="ico ico-edit" aria-hidden="true"></span>重命名';rn.onclick=function(){openRename(x,rn)};
     var cp=document.createElement("button");cp.className="btn btn-ghost btn-sm act";cp.type="button";cp.innerHTML='<span class="ico ico-copy" aria-hidden="true"></span>复制链接';cp.onclick=function(){copyText(previewBase()+"/p/"+x.code,cp)};
+    var tg=document.createElement("button");tg.className="btn btn-ghost btn-sm act";tg.type="button";tg.setAttribute("data-action","tags");tg.innerHTML='<span class="ico ico-tag" aria-hidden="true"></span>标签';tg.onclick=function(){openTags(x,tg)};
     var pw=document.createElement("button");pw.className="btn btn-ghost btn-sm act";pw.type="button";pw.innerHTML='<span class="ico ico-lock" aria-hidden="true"></span>密码';pw.onclick=function(){openPassword(x,pw)};
     var ex=document.createElement("button");ex.className="btn btn-ghost btn-sm act";ex.type="button";ex.innerHTML='<span class="ico ico-clock" aria-hidden="true"></span>有效期';ex.onclick=function(){openExpiry(x,ex)};
     var dl=document.createElement("button");dl.className="btn btn-danger btn-sm act";dl.type="button";dl.innerHTML='<span class="ico ico-trash" aria-hidden="true"></span>删除';dl.onclick=function(){openDelete(x,dl)};
-    ib.appendChild(pv);ib.appendChild(ed);ib.appendChild(rn);ib.appendChild(cp);ib.appendChild(ex);ib.appendChild(pw);ib.appendChild(dl);
-    el.appendChild(top);el.appendChild(meta);el.appendChild(ib);
+    ib.appendChild(pv);ib.appendChild(ed);ib.appendChild(rn);ib.appendChild(cp);ib.appendChild(tg);ib.appendChild(ex);ib.appendChild(pw);ib.appendChild(dl);
+    el.appendChild(top);el.appendChild(meta);if(tagList)el.appendChild(tagList);el.appendChild(ib);
     frag.appendChild(el);
   });
   list.appendChild(frag);
+  if(focusAfterLoad){
+    var card=list.querySelector('[data-code="'+focusAfterLoad+'"]');
+    var target=card?card.querySelector('[data-action="tags"]'):null;
+    if(target){try{target.focus()}catch(e){}}
+    else{
+      var focusInput=document.getElementById("q");
+      if(focusInput){try{focusInput.focus()}catch(e){}}
+    }
+    focusAfterLoad=null;
+  }
 }
 function setPwToggle(show){
   var t=document.getElementById("pwNewToggle");
@@ -660,6 +702,47 @@ function batchSetStar(btn){
 function batchLinkText(items,base){
   return items.map(function(x){return base+"/p/"+encodeURIComponent(x.code)}).join("\n");
 }
+function openTags(x,btn){
+  tagTarget=x;tagTrigger=btn||null;tagBusy=false;
+  var inp=document.getElementById("tagInput");
+  inp.value=(Array.isArray(x.tags)?x.tags:[]).join(", ");
+  HR.setInvalid(inp,false);
+  document.getElementById("tagModal").classList.add("show");
+  document.body.style.overflow="hidden";
+  setTimeout(function(){inp.focus();inp.select()},50);
+}
+function closeTags(force){
+  if(tagBusy&&!force)return;
+  document.getElementById("tagModal").classList.remove("show");
+  document.body.style.overflow="";
+  tagTarget=null;
+  var trigger=tagTrigger;tagTrigger=null;
+  if(trigger&&trigger.focus){try{trigger.focus()}catch(e){}}
+}
+function saveTags(){
+  if(!tagTarget||tagBusy)return;
+  var inp=document.getElementById("tagInput");
+  var tags=[];
+  inp.value.split(/[,，]/).forEach(function(v){
+    var tag=v.trim();
+    if(tag&&tags.indexOf(tag)<0)tags.push(tag);
+  });
+  if(tags.length>5){HR.setInvalid(inp,true);inp.focus();toast("最多 5 个标签","error");return}
+  var btn=document.getElementById("tagSave");
+  tagBusy=true;btn.disabled=true;btn.textContent="保存中...";
+  var target=tagTarget;
+  fetch("/api/link/tags",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:target.code,tags:tags})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){HR.setInvalid(inp,true);inp.focus();toast(d.error||"保存标签失败","error");return}
+      target.tags=d.tags||[];
+      if(d.updatedAt)target.updatedAt=d.updatedAt;
+      focusAfterLoad=target.code;
+      closeTags(true);
+      toast(target.tags.length?"标签已更新":"已清除标签","success");
+      if((document.getElementById("q").value||"").trim()||curSort==="updated")load(true);else render();
+    }).catch(function(){toast("网络错误，请重试","error")})
+    .finally(function(){btn.disabled=false;btn.textContent="保存标签";tagBusy=false});
+}
 function openRename(x,btn){
   renameTarget=x;renameTrigger=btn||null;
   var m=document.getElementById("modal"),inp=document.getElementById("mname");
@@ -796,7 +879,7 @@ function load(reset){
     loadStats();render();updateMore();
   }).catch(function(){
     if(seq!==loadSeq)return;
-    if(reset)renderError();
+    if(reset){focusAfterLoad=null;renderError()}
     else {toast("加载失败，请重试","error");updateMore()}
   }).finally(function(){
     if(seq!==loadSeq)return;
@@ -888,6 +971,14 @@ document.getElementById("expiryModal").addEventListener("click",function(e){if(e
 document.getElementById("mcancel").addEventListener("click",closeRename);
 document.getElementById("msave").addEventListener("click",saveRename);
 document.getElementById("modal").addEventListener("click",function(e){if(e.target===this)closeRename()});
+document.getElementById("tagCancel").addEventListener("click",function(){closeTags()});
+document.getElementById("tagSave").addEventListener("click",saveTags);
+document.getElementById("tagModal").addEventListener("click",function(e){if(e.target===this)closeTags()});
+document.getElementById("tagInput").addEventListener("input",function(){HR.setInvalid(this,false)});
+document.getElementById("tagInput").addEventListener("keydown",function(e){
+  if(e.key==="Enter"){e.preventDefault();saveTags()}
+  if(e.key==="Escape"){e.preventDefault();closeTags()}
+});
 document.getElementById("dcancel").addEventListener("click",function(){closeDelete()});
 document.getElementById("dconfirm").addEventListener("click",confirmDelete);
 document.getElementById("delModal").addEventListener("click",function(e){if(e.target===this)closeDelete()});
@@ -896,7 +987,7 @@ document.getElementById("mname").addEventListener("keydown",function(e){
   if(e.key==="Escape"){e.preventDefault();closeRename()}
 });
 function activeModal(){
-  var ids=["expiryModal","pwModal","delModal","modal"];
+  var ids=["tagModal","expiryModal","pwModal","delModal","modal"];
   for(var i=0;i<ids.length;i++){
     var el=document.getElementById(ids[i]);
     if(el&&el.classList.contains("show"))return el;
@@ -910,6 +1001,7 @@ document.addEventListener("keydown",function(e){
     if(e.key==="Escape"){
       if(modal.id==="pwModal"){e.preventDefault();closePassword()}
       else if(modal.id==="expiryModal"){e.preventDefault();closeExpiry()}
+      else if(modal.id==="tagModal"){e.preventDefault();closeTags()}
       else if(modal.id==="delModal"){e.preventDefault();closeDelete()}
       else if(modal.id==="modal"){e.preventDefault();closeRename()}
       return;

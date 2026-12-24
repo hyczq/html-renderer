@@ -235,6 +235,9 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="batchCopy"/);
     assert.match(myPage.text, /data-stat="expiring"/);
     assert.match(myPage.text, /data-stat="starred"/);
+    assert.match(myPage.text, /id="tagModal"/);
+    assert.match(myPage.text, /id="tagInput"/);
+    assert.match(myPage.text, /tag-chip/);
     assert.match(myPage.text, /即将到期/);
     assert.match(myPage.text, /批量调整有效期/);
     assert.match(myPage.text, /最多 200 个/);
@@ -829,6 +832,56 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(restoreV3.json.history[0].hash, h1);
     assert.equal(restoreV3.json.history[1].hash, h2);
     assert.equal((await client.get('/p/' + code)).text, v3);
+  });
+
+  await t.test('链接标签、权限与标签搜索', async () => {
+    const page = '<html><head><title>标签测试</title></head><body>tags</body></html>';
+    const gen = await client.post('/generate', { type: 'code', code: page, expiry: '7d' });
+    assert.equal(gen.json.success, true, gen.text);
+    const code = gen.json.code;
+    const editKey = gen.json.editKey;
+
+    const unauth = await anon.post('/api/link/tags', { code, tags: ['工作'] });
+    assert.equal(unauth.json.success, false);
+    assert.match(unauth.json.error, /无权修改/);
+
+    const viaKey = await anon.post('/api/link/tags', {
+      code,
+      key: editKey,
+      tags: ['工作', 'demo'],
+    });
+    assert.equal(viaKey.json.success, true, viaKey.text);
+    assert.deepEqual(viaKey.json.tags, ['工作', 'demo']);
+
+    const got = await client.json(
+      '/api/get?code=' + encodeURIComponent(code) + '&key=' + encodeURIComponent(editKey)
+    );
+    assert.equal(got.json.success, true, got.text);
+    assert.deepEqual(got.json.tags, ['工作', 'demo']);
+
+    const byChinese = await client.json('/api/my?limit=200&q=' + encodeURIComponent('工作'));
+    assert.ok(byChinese.json.items.some((item) => item.code === code));
+    const byEnglish = await client.json('/api/my?limit=200&q=demo');
+    assert.ok(byEnglish.json.items.some((item) => item.code === code));
+
+    const tooMany = await client.post('/api/link/tags', {
+      code,
+      tags: ['a', 'b', 'c', 'd', 'e', 'f'],
+    });
+    assert.equal(tooMany.json.success, false);
+    assert.match(tooMany.json.error, /最多 5 个标签/);
+    const invalid = await client.post('/api/link/tags', {
+      code,
+      tags: ['bad tag'],
+    });
+    assert.equal(invalid.json.success, false);
+    assert.match(invalid.json.error, /标签需为/);
+
+    const cleared = await client.post('/api/link/tags', { code, tags: [] });
+    assert.equal(cleared.json.success, true, cleared.text);
+    assert.deepEqual(cleared.json.tags, []);
+    const after = await client.json('/api/my?limit=200&q=' + encodeURIComponent('工作'));
+    assert.equal(after.json.items.some((item) => item.code === code), false);
   });
 
   await t.test('批量删除与批量调整有效期仅作用于本人链接', async () => {

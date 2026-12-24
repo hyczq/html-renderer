@@ -15,6 +15,7 @@ const { fetchHtml } = require('./fetch-html');
 
 const CODE_RE = /^[A-Za-z0-9]{4,32}$/;
 const HASH_RE = /^[a-f0-9]{64}$/;
+const TAG_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
 const USERNAME_RE = /^[\p{L}\p{N}_-]{3,32}$/u;
 
 const EXPIRY_KEYS = new Set(Object.keys(config.LINK_EXPIRY));
@@ -22,6 +23,7 @@ const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 64;
 const BATCH_MAX = 200;
 const HISTORY_LIMIT = 10;
+const TAG_MAX = 5;
 const EXPIRING_SOON_MS = 3 * 24 * 60 * 60 * 1000;
 
 function normalizeExpiry(raw) {
@@ -63,7 +65,31 @@ function publicPasteMeta(paste) {
     views: Number(paste.views || 0),
     passwordProtected: !!paste.passwordHash,
     starred: !!paste.starred,
+    tags: publicTags(paste.tags),
   };
+}
+
+function publicTags(tags) {
+  if (!Array.isArray(tags)) return [];
+  return tags
+    .filter((tag) => typeof tag === 'string' && TAG_RE.test(tag))
+    .slice(0, TAG_MAX);
+}
+
+function normalizeTags(raw) {
+  if (raw === undefined || raw === null) return { tags: [] };
+  if (!Array.isArray(raw)) return { error: '标签格式错误' };
+  const tags = [];
+  for (const value of raw) {
+    const tag = String(value || '').trim();
+    if (!tag) continue;
+    if (!TAG_RE.test(tag)) {
+      return { error: '标签需为 1-24 位中英文、数字、下划线或短横线' };
+    }
+    if (!tags.includes(tag)) tags.push(tag);
+    if (tags.length > TAG_MAX) return { error: `最多 ${TAG_MAX} 个标签` };
+  }
+  return { tags };
 }
 
 /** 普通链接是否将在 3 天内到期（单次链接另行提示，不计入到期提醒）。 */
@@ -396,7 +422,8 @@ async function handleMy(req, res, url, user) {
     return (
       String(item.name || '').toLowerCase().includes(q) ||
       item.code.toLowerCase().includes(q) ||
-      String(item.type || '').toLowerCase().includes(q)
+      String(item.type || '').toLowerCase().includes(q) ||
+      item.tags.join(' ').toLowerCase().includes(q)
     );
   });
   const byNewest = (a, b) =>
@@ -1049,6 +1076,51 @@ async function handleLinkExpiry(req, res, user) {
   }
 }
 
+/** 设置链接标签：登录所有者或持有 editKey 均可操作。 */
+async function handleLinkTags(req, res, user) {
+  if (rateLimited(req, 'link-tags', 120, 60 * 60 * 1000)) {
+    return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return sendBodyError(res, req, e);
+  }
+  const code = String(body.code || '');
+  const key = String(req.headers['x-edit-key'] || body.key || '');
+  if (!CODE_RE.test(code)) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+  if (!Array.isArray(body.tags)) {
+    return sendJson(res, { success: false, error: '标签格式错误' });
+  }
+  const normalized = normalizeTags(body.tags);
+  if (normalized.error) return sendJson(res, { success: false, error: normalized.error });
+  const paste = await store.readPaste(code);
+  if (!paste) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+
+  const byOwner = !!(user && paste.userId && paste.userId === user.id);
+  const byKey = !!key && keyEquals(key, paste.editKey);
+  if (!byOwner && !byKey) return sendJson(res, { success: false, error: '无权修改该链接' });
+
+  try {
+    const updated = await store.withLock(async () => {
+      const fresh = store.getPaste(code);
+      if (!store.isAvailable(fresh)) return null;
+      return store.updatePasteLocked(code, { tags: normalized.tags });
+    });
+    if (!updated) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+    return sendJson(res, {
+      success: true,
+      code,
+      tags: publicTags(updated.tags),
+      updatedAt: updated.updatedAt,
+    });
+  } catch (e) {
+    console.error('[link-tags] failed', e);
+    return sendJson(res, { success: false, error: '操作失败，请重试' });
+  }
+}
+
 /** 收藏/取消收藏：仅登录所有者可操作，收藏状态属于账号列表。 */
 async function handleStar(req, res, user) {
   if (!user) return sendJson(res, { success: false, error: '未登录', needLogin: true });
@@ -1103,5 +1175,6 @@ module.exports = {
   handleRename,
   handleLinkPassword,
   handleLinkExpiry,
+  handleLinkTags,
   handleStar,
 };
