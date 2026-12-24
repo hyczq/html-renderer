@@ -210,6 +210,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const myPage = await client.get('/my');
     assert.match(myPage.text, /id="delModal"/);
     assert.match(myPage.text, /id="sort"/);
+    assert.match(myPage.text, /id="status"/);
+    assert.match(myPage.text, /3 天内到期/);
     assert.match(myPage.text, /id="expiryModal"/);
     assert.match(myPage.text, /id="expiryChips"/);
     assert.match(myPage.text, /id="batchToggle"/);
@@ -957,6 +959,83 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const invalidSort = await client.json('/api/my?sort=random');
     assert.equal(invalidSort.json.success, false);
     assert.match(invalidSort.json.error, /排序方式无效/);
+  });
+
+  await t.test('我的页面支持状态筛选与到期统计', async () => {
+    const username = 'status_' + Date.now().toString(36);
+    const statusClient = createClient(baseUrl);
+    const reg = await statusClient.post('/api/register', {
+      username,
+      password: 'test-pass-123',
+    });
+    assert.equal(reg.json.success, true, reg.text);
+
+    const specs = [
+      { key: 'soon', expiry: '1d' },
+      { key: 'forever', expiry: 'never' },
+      { key: 'once', expiry: 'once' },
+      { key: 'locked', expiry: '7d', passwordMode: 'auto' },
+    ];
+    const codes = {};
+    for (const spec of specs) {
+      const page = `<html><head><title>状态 ${spec.key}</title></head><body>${spec.key}</body></html>`;
+      const gen = await statusClient.post('/generate', {
+        type: 'code',
+        code: page,
+        expiry: spec.expiry,
+        ...(spec.passwordMode ? { passwordMode: spec.passwordMode } : {}),
+      });
+      assert.equal(gen.json.success, true, gen.text);
+      codes[spec.key] = gen.json.code;
+    }
+
+    const all = await statusClient.json('/api/my?limit=50');
+    assert.equal(all.json.success, true, all.text);
+    assert.equal(all.json.total, 4);
+    assert.equal(all.json.stats.count, 4);
+    assert.ok(all.json.stats.bytes > 0);
+    assert.equal(all.json.stats.expiring, 1);
+    assert.equal(all.json.stats.passwordProtected, 1);
+    assert.equal(all.json.stats.singleUse, 1);
+
+    const soon = await statusClient.json('/api/my?status=expiring');
+    assert.equal(soon.json.success, true, soon.text);
+    assert.equal(soon.json.status, 'expiring');
+    assert.equal(soon.json.matched, 1);
+    assert.equal(soon.json.items[0].code, codes.soon);
+
+    const locked = await statusClient.json('/api/my?status=password');
+    assert.equal(locked.json.matched, 1);
+    assert.equal(locked.json.items[0].code, codes.locked);
+
+    const permanent = await statusClient.json('/api/my?status=permanent');
+    assert.equal(permanent.json.matched, 1);
+    assert.equal(permanent.json.items[0].code, codes.forever);
+
+    const once = await statusClient.json('/api/my?status=once');
+    assert.equal(once.json.matched, 1);
+    assert.equal(once.json.items[0].code, codes.once);
+
+    const allStatus = await statusClient.json('/api/my?status=all');
+    assert.equal(allStatus.json.matched, 4);
+    assert.equal(allStatus.json.status, 'all');
+    assert.deepEqual(allStatus.json.stats, all.json.stats, '状态筛选不改变账户总统计');
+
+    const combined = await statusClient.json('/api/my?status=password&type=code');
+    assert.equal(combined.json.matched, 1);
+    assert.equal(combined.json.items[0].code, codes.locked);
+
+    const combinedQuery = await statusClient.json(
+      '/api/my?status=expiring&q=soon&sort=name&limit=1'
+    );
+    assert.equal(combinedQuery.json.success, true, combinedQuery.text);
+    assert.equal(combinedQuery.json.matched, 1);
+    assert.equal(combinedQuery.json.items.length, 1);
+    assert.equal(combinedQuery.json.items[0].code, codes.soon);
+
+    const invalidStatus = await statusClient.json('/api/my?status=deleted');
+    assert.equal(invalidStatus.json.success, false);
+    assert.match(invalidStatus.json.error, /状态筛选无效/);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {

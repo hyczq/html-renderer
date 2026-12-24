@@ -20,6 +20,7 @@ const EXPIRY_KEYS = new Set(Object.keys(config.LINK_EXPIRY));
 const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 64;
 const BATCH_MAX = 200;
+const EXPIRING_SOON_MS = 3 * 24 * 60 * 60 * 1000;
 
 function normalizeExpiry(raw) {
   if (raw === undefined || raw === null || raw === '') return config.DEFAULT_LINK_EXPIRY;
@@ -62,17 +63,31 @@ function publicPasteMeta(paste) {
   };
 }
 
+/** 普通链接是否将在 3 天内到期（单次链接另行提示，不计入到期提醒）。 */
+function expiringSoon(paste, now = Date.now()) {
+  if (!paste || paste.singleUse || !paste.expiresAt) return false;
+  const ts = Date.parse(paste.expiresAt);
+  return Number.isFinite(ts) && ts > now && ts - now <= EXPIRING_SOON_MS;
+}
+
 /** 同一 hash 的多个链接只占一份正文，统计时按 hash 去重。 */
 function pasteStats(pastes) {
   const seenHashes = new Set();
   let totalBytes = 0;
+  let expiring = 0;
+  let passwordProtected = 0;
+  let singleUse = 0;
+  const now = Date.now();
   for (const paste of pastes) {
+    if (expiringSoon(paste, now)) expiring++;
+    if (paste.passwordHash || paste.passwordProtected) passwordProtected++;
+    if (paste.singleUse) singleUse++;
     const key = paste.hash || 'code:' + paste.code;
     if (seenHashes.has(key)) continue;
     seenHashes.add(key);
     totalBytes += Number(paste.size || 0);
   }
-  return { count: pastes.length, bytes: totalBytes };
+  return { count: pastes.length, bytes: totalBytes, expiring, passwordProtected, singleUse };
 }
 
 /**
@@ -305,6 +320,11 @@ async function handleMy(req, res, url, user) {
   if (type && type !== 'all' && type !== 'code' && type !== 'url') {
     return sendJson(res, { success: false, error: '筛选类型无效' });
   }
+  const rawStatus = String(url.searchParams.get('status') || '').trim().toLowerCase();
+  const status = rawStatus || 'all';
+  if (!['all', 'expiring', 'password', 'permanent', 'once'].includes(status)) {
+    return sendJson(res, { success: false, error: '状态筛选无效' });
+  }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
   const sort = rawSort || 'newest';
   if (!['newest', 'oldest', 'name', 'expiring'].includes(sort)) {
@@ -325,6 +345,12 @@ async function handleMy(req, res, url, user) {
   items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   const filtered = items.filter((item) => {
     if (type && type !== 'all' && item.type !== type) return false;
+    if (status !== 'all') {
+      if (status === 'expiring' && !expiringSoon(item)) return false;
+      if (status === 'password' && !item.passwordProtected) return false;
+      if (status === 'permanent' && item.expiresAt) return false;
+      if (status === 'once' && !item.singleUse) return false;
+    }
     if (!q) return true;
     return (
       String(item.name || '').toLowerCase().includes(q) ||
@@ -364,6 +390,7 @@ async function handleMy(req, res, url, user) {
     total: items.length,
     matched: filtered.length,
     sort,
+    status,
     stats: pasteStats(items),
     items: filtered.slice(offset, offset + limit),
   });
