@@ -270,9 +270,11 @@ function requestOnce(url, address, timeoutMs) {
     }
 
     let settled = false;
+    let totalTimer = null;
     const finish = (fn, value) => {
       if (settled) return;
       settled = true;
+      if (totalTimer) clearTimeout(totalTimer);
       fn(value);
     };
 
@@ -321,6 +323,12 @@ function requestOnce(url, address, timeoutMs) {
         .catch((err) => finish(reject, err));
     });
 
+    // options.timeout 只约束 socket 空闲时间；慢速分块响应仍可能无限拖延。
+    // 这里再加一层总时限，确保单次请求不超过分配到的剩余预算。
+    totalTimer = setTimeout(() => {
+      req.destroy(new Error('远程页面超时'));
+    }, Math.max(1, timeoutMs));
+
     req.on('timeout', () => req.destroy(new Error('远程页面超时')));
     req.on('error', (err) => {
       const msg = err && err.message === '远程页面超时' ? '获取远程页面超时' : '获取远程页面失败';
@@ -330,11 +338,11 @@ function requestOnce(url, address, timeoutMs) {
   });
 }
 
-async function requestWithFallback(url, records) {
-  const deadline = Date.now() + FETCH_TIMEOUT_MS;
+async function requestWithFallback(url, records, deadline) {
   let lastError = null;
   for (const rec of records) {
-    const remaining = Math.max(500, deadline - Date.now());
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error('获取远程页面超时');
     try {
       return await requestOnce(url, rec.address, remaining);
     } catch (err) {
@@ -345,7 +353,13 @@ async function requestWithFallback(url, records) {
   throw lastError || new Error('获取远程页面失败');
 }
 
-async function fetchHtml(rawUrl) {
+/**
+ * options 仅供测试注入 DNS 解析与请求实现；生产调用不传。
+ */
+async function fetchHtml(rawUrl, options = {}) {
+  const resolveHost = options.resolveHost || resolvePublicHost;
+  const doRequest = options.request || requestWithFallback;
+  const deadline = Date.now() + FETCH_TIMEOUT_MS;
   let current;
   try {
     current = new URL(String(rawUrl).trim());
@@ -353,19 +367,26 @@ async function fetchHtml(rawUrl) {
     throw new Error('Invalid URL: ' + rawUrl);
   }
 
-  for (let hop = 0; hop < MAX_REDIRECTS; hop++) {
+  let redirects = 0;
+  while (true) {
     if (current.protocol !== 'http:' && current.protocol !== 'https:') {
       throw new Error('仅支持 http/https 链接');
     }
     if (current.username || current.password) throw new Error('URL 格式无效');
     if (!isAllowedPort(current)) throw new Error('该端口不允许访问');
 
-    const records = await resolvePublicHost(current.hostname);
-    const resp = await requestWithFallback(current, records);
+    const records = await resolveHost(current.hostname);
+    const resp = await doRequest(current, records, deadline);
 
     if (resp.status >= 300 && resp.status < 400) {
       if (!resp.location) throw new Error('远程页面重定向失败');
-      current = new URL(resp.location, current);
+      if (redirects >= MAX_REDIRECTS) throw new Error('重定向次数过多');
+      redirects++;
+      try {
+        current = new URL(resp.location, current);
+      } catch {
+        throw new Error('远程页面重定向失败');
+      }
       continue;
     }
     if (resp.status < 200 || resp.status >= 300) {
@@ -373,11 +394,11 @@ async function fetchHtml(rawUrl) {
     }
     return decodeHtmlBody(resp.body, resp.headers['content-type']);
   }
-  throw new Error('重定向次数过多');
 }
 
 module.exports = {
   fetchHtml,
+  requestOnce,
   assertPublicHost,
   resolvePublicHost,
   isPrivateIp,

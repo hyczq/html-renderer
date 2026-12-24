@@ -192,7 +192,7 @@
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function previewBase(){var m=document.querySelector('meta[name="preview-origin"]');return (m&&m.content)?m.content:location.origin}
-var all=[], total=0, stats={count:0,bytes:0}, curFilter="all", loading=false, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false;
+var all=[], total=0, matched=0, stats={count:0,bytes:0}, curFilter="all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false;
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
 function pad(n){return n<10?"0"+n:""+n}
@@ -230,9 +230,9 @@ function loadStats(){
 }
 function updateMore(){
   var b=document.getElementById("more");
-  b.style.display=all.length<total?"inline-flex":"none";
+  b.style.display=all.length<matched?"inline-flex":"none";
   b.disabled=false;
-  b.textContent="加载更多（已显示 "+all.length+" / "+total+"）";
+  b.textContent="加载更多（已显示 "+all.length+" / "+matched+"）";
 }
 function renderSkeleton(){
   var list=document.getElementById("list");
@@ -255,31 +255,28 @@ function clearFilters(){
     b.classList.toggle("active",b.dataset.f==="all");
     b.setAttribute("aria-selected",b.dataset.f==="all"?"true":"false");
   });
+  load(true);
 }
 function render(){
-  var q=(document.getElementById("q").value||"").trim().toLowerCase();
-  var items=all.filter(function(x){
-    if(curFilter!=="all"&&x.type!==curFilter)return false;
-    if(!q)return true;
-    return (x.name||"").toLowerCase().indexOf(q)>=0||x.code.toLowerCase().indexOf(q)>=0||(x.type||"").toLowerCase().indexOf(q)>=0;
-  });
+  var q=(document.getElementById("q").value||"").trim();
+  var filtering=!!q||curFilter!=="all";
   var countEl=document.getElementById("count");
-  if(q||curFilter!=="all")countEl.textContent="匹配 "+items.length+" / 共 "+total+" 条";
+  if(filtering)countEl.textContent="匹配 "+matched+" / 共 "+stats.count+" 条";
   else countEl.textContent="共 "+total+" 条"+(all.length<total?"（已加载 "+all.length+"）":"");
   var list=document.getElementById("list");
   list.innerHTML="";
-  if(!items.length){
-    if(total===0){
+  if(!all.length){
+    if(stats.count===0){
       list.innerHTML='<div class="empty"><span class="ico ico-file" aria-hidden="true"></span>还没有生成过页面<br><a class="btn btn-primary btn-sm" href="/"><span class="ico ico-plus" aria-hidden="true"></span>去生成第一个</a></div>';
     }else{
       list.innerHTML='<div class="empty"><span class="ico ico-search" aria-hidden="true"></span>没有匹配的记录<br><button class="btn btn-ghost btn-sm" id="clear" type="button">清除筛选</button></div>';
       var c=document.getElementById("clear");
-      if(c)c.addEventListener("click",function(){clearFilters();render()});
+      if(c)c.addEventListener("click",function(){clearFilters()});
     }
     return;
   }
   var frag=document.createDocumentFragment();
-  items.forEach(function(x){
+  all.forEach(function(x){
     var el=document.createElement("article");el.className="item";
     var top=document.createElement("div");top.className="item-top";
     var nmEl=document.createElement("div");nmEl.className="pname"+(x.name?"":" unnamed");nmEl.textContent=x.name||"未命名页面";
@@ -384,7 +381,12 @@ function saveRename(){
   var btn=document.getElementById("msave");btn.disabled=true;btn.textContent="保存中...";
   fetch("/api/rename",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:renameTarget.code,name:document.getElementById("mname").value.trim()})})
     .then(function(r){return r.json()}).then(function(d){
-      if(d.success){renameTarget.name=d.name||"";toast(d.name?"已重命名":"已清除名称","success");closeRename();render()}
+      if(d.success){
+        renameTarget.name=d.name||"";
+        toast(d.name?"已重命名":"已清除名称","success");
+        closeRename();
+        if((document.getElementById("q").value||"").trim())load(true);else render();
+      }
       else toast(d.error||"重命名失败","error");
     }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){btn.disabled=false;btn.textContent="保存"});
 }
@@ -420,13 +422,18 @@ function confirmDelete(){
     .then(function(r){return r.json()}).then(function(d){
       if(d.success){
         all=all.filter(function(y){return y.code!==x.code});
-        total=Math.max(0,total-1);stats.count=Math.max(0,stats.count-1);stats.bytes=Math.max(0,stats.bytes-(x.size||0));
-        closeDelete(true);toast("已删除","success");loadStats();render();updateMore();
+        matched=Math.max(0,matched-1);
+        if(d.stats){total=d.stats.count;stats=d.stats}
+        else{total=Math.max(0,total-1);stats.count=Math.max(0,stats.count-1);stats.bytes=Math.max(0,stats.bytes-(x.size||0))}
+        closeDelete(true);toast("已删除","success");loadStats();
+        if(!all.length&&matched>0){load(true);return}
+        render();updateMore();
       }else{fail(d.error||"删除失败")}
     }).catch(function(){fail("网络错误，请重试")});
 }
 function load(reset){
-  if(loading)return;
+  if(!reset&&loading)return;
+  var seq=reset?++loadSeq:loadSeq;
   loading=true;
   var more=document.getElementById("more");
   var refresh=document.getElementById("refresh");
@@ -439,27 +446,34 @@ function load(reset){
     more.textContent="加载中...";
   }
   var offset=reset?0:all.length;
-  fetch("/api/my?offset="+offset+"&limit=50").then(function(r){return r.json()}).then(function(m){
+  var params="offset="+offset+"&limit=50";
+  var q=(document.getElementById("q").value||"").trim();
+  if(q)params+="&q="+encodeURIComponent(q);
+  if(curFilter!=="all")params+="&type="+encodeURIComponent(curFilter);
+  fetch("/api/my?"+params).then(function(r){return r.json()}).then(function(m){
+    if(seq!==loadSeq)return;
     if(!m.success){location.href="/login";return}
-    total=m.total||0;stats=m.stats||{count:0,bytes:0};
+    total=m.total||0;matched=(m.matched===undefined?total:m.matched)||0;stats=m.stats||{count:0,bytes:0};
     all=reset?m.items||[]:all.concat(m.items||[]);
     loadStats();render();updateMore();
   }).catch(function(){
+    if(seq!==loadSeq)return;
     if(reset)renderError();
     else {toast("加载失败，请重试","error");updateMore()}
   }).finally(function(){
+    if(seq!==loadSeq)return;
     loading=false;
     if(reset&&refresh)refresh.classList.remove("spinning");
     if(!reset)updateMore();
   });
 }
 var searchTimer;
-document.getElementById("q").addEventListener("input",function(){clearTimeout(searchTimer);searchTimer=setTimeout(render,120)});
+document.getElementById("q").addEventListener("input",function(){clearTimeout(searchTimer);searchTimer=setTimeout(function(){load(true)},120)});
 document.querySelectorAll(".fbtn").forEach(function(b){
   b.addEventListener("click",function(){
     curFilter=b.dataset.f;
     document.querySelectorAll(".fbtn").forEach(function(x){x.classList.toggle("active",x===b);x.setAttribute("aria-selected",x===b?"true":"false")});
-    render();
+    load(true);
   });
 });
 document.getElementById("more").addEventListener("click",function(){load(false)});

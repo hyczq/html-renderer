@@ -275,17 +275,14 @@ async function changePassword(userId, oldPassword, newPassword) {
   const passHash = await scryptHash(newPassword, salt);
 
   return store.withLock(async () => {
-    const user = await store.readUserById(userId);
-    if (!user || user.passHash !== current.passHash) {
-      throw new Error('账号状态已变化，请重试');
-    }
-    user.salt = salt;
-    user.passHash = passHash;
-    user.sessionEpoch = Number(user.sessionEpoch || 0) + 1;
-    user.recoveryCodes = [];
-    user.passwordUpdatedAt = new Date().toISOString();
-    await store.writeUser(user);
-    return user;
+    const fresh = await assertUserFresh(current);
+    fresh.salt = salt;
+    fresh.passHash = passHash;
+    fresh.sessionEpoch = Number(fresh.sessionEpoch || 0) + 1;
+    fresh.recoveryCodes = [];
+    fresh.passwordUpdatedAt = new Date().toISOString();
+    await store.writeUser(fresh);
+    return fresh;
   });
 }
 
@@ -313,17 +310,27 @@ function formatRecoveryCode(code) {
   return String(code).toUpperCase().match(/.{4}/g).join('-');
 }
 
-async function createRecoveryCodes(userId) {
+/** 调用方必须已持有 store.withLock。确认用户快照之后没有被改密、吊销会话或删除。 */
+async function assertUserFresh(user) {
+  if (!user || !user.id) throw new Error('账号状态已变化，请重试');
+  const fresh = await store.readUserById(user.id);
+  if (!fresh) throw new Error('账号状态已变化，请重试');
+  const passChanged = fresh.passHash !== user.passHash;
+  const epochChanged = Number(fresh.sessionEpoch || 0) !== Number(user.sessionEpoch || 0);
+  if (passChanged || epochChanged) throw new Error('账号状态已变化，请重试');
+  return fresh;
+}
+
+async function createRecoveryCodes(user) {
   const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () =>
     formatRecoveryCode(store.newCode(16))
   );
   const hashes = codes.map(hashRecoveryCode);
   await store.withLock(async () => {
-    const user = await store.readUserById(userId);
-    if (!user) throw new Error('账号不存在');
-    user.recoveryCodes = hashes;
-    user.recoveryUpdatedAt = new Date().toISOString();
-    await store.writeUser(user);
+    const fresh = await assertUserFresh(user);
+    fresh.recoveryCodes = hashes;
+    fresh.recoveryUpdatedAt = new Date().toISOString();
+    await store.writeUser(fresh);
   });
   return codes;
 }
@@ -383,6 +390,7 @@ function publicUser(user) {
 module.exports = {
   loadSecret,
   createUser,
+  assertUserFresh,
   verifyUserPassword,
   hashLinkPassword,
   verifyLinkPassword,

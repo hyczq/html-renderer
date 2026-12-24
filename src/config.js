@@ -51,6 +51,15 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 if (!Number.isInteger(MAX_BYTES) || MAX_BYTES < 1024) {
   throw new Error('MAX_PASTE_BYTES 必须是大于等于 1024 的整数');
 }
+
+/** 供页面提示和错误信息复用的可读大小上限，例如 2097152 -> 2MB。 */
+function formatByteLimit(bytes) {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return Math.round(mb * 10) / 10 + 'MB';
+  return Math.round((bytes / 1024) * 10) / 10 + 'KB';
+}
+const MAX_BYTES_LABEL = formatByteLimit(MAX_BYTES);
+
 if (!Number.isFinite(FETCH_TIMEOUT_MS) || FETCH_TIMEOUT_MS < 100) {
   throw new Error('FETCH_TIMEOUT_MS 必须大于等于 100');
 }
@@ -148,6 +157,7 @@ module.exports = {
   PUBLIC_DIR,
   BRAND,
   MAX_BYTES,
+  MAX_BYTES_LABEL,
   MAX_BODY,
   TRUST_PROXY,
   FETCH_TIMEOUT_MS,

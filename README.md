@@ -13,11 +13,11 @@
 - **文件即数据**：页面、用户、索引全部是 JSON/HTML 文件；备份就是打包 `data/`，迁移就是复制目录。
 - **内容级去重**：按 SHA-256 存储正文，多用户相同 HTML 只保留一份，链接与编辑密钥仍各自独立。
 - **自托管可控**：数据完全留在自己的服务器；Docker Compose 一条命令启动，也可直接 `node server.js` 运行。
-- **安全默认**：预览页独立域名隔离（可配置）、CSP sandbox 兜底、SSRF 防护、按 IP 限流、scrypt 密码哈希、HMAC 签名 Cookie、`sessionEpoch` 会话吊销、恢复码找回、原子写与串行化写锁。
-- **移动端友好**：响应式布局、刘海屏安全区域、触控尺寸与输入防缩放，文本响应 gzip 压缩省流量。
+- **安全默认**：预览页独立域名隔离（可配置）、CSP sandbox 兜底、主站 CSP 限制 `base-uri` / `object-src` / `form-action`、SSRF 防护、按 IP 限流、scrypt 密码哈希、HMAC 签名 Cookie、`sessionEpoch` 会话吊销、恢复码找回、原子写与串行化写锁。
+- **移动端友好**：响应式布局、刘海屏安全区域、触控尺寸与输入防缩放，文本响应与静态资源 gzip 压缩省流量，静态资源支持弱 ETag / 304 协商。
 - **统一视觉**：首页、我的页面、登录与编辑页共享 `public/theme.css` 设计令牌与组件（顶栏 / 卡片 / 按钮 / 表单），布局不再各自分叉。
 - **完整体验**：深色模式、编辑链接、我的页面、搜索/筛选/分页与快捷键。
-- **可验证**：33 项测试覆盖核心流程、预览隔离、Cookie 安全、SSRF 边界、索引重建、blob 回收与账号安全，CI 在 Node 18/20/22/24 上回归。
+- **可验证**：43 项测试覆盖核心流程、预览隔离、Cookie 安全、SSRF 边界、索引重建、blob 回收、账号安全与异常兜底，CI 在 Node 18/20/22/24 上回归。
 
 ## 功能
 
@@ -25,7 +25,7 @@
 |---|---|
 | 🌐 从 URL | 服务端抓取远程 HTML 并保存（GitHub raw / 任意静态页） |
 | 📝 粘贴代码 | 直接保存粘贴的 HTML |
-| 📤 上传文件 | 浏览器读取 `.html/.htm` 后提交（≤ 2 MB） |
+| 📤 上传文件 | 浏览器读取 `.html/.htm` 后提交（≤ `MAX_PASTE_BYTES`，默认 2 MB） |
 | ⏳ 灵活有效期 | 生成时可选单次 / 1 天 / 7 天 / 30 天 / 1 年 / 永久，默认 7 天；到期自动删除 |
 | 🔒 访问密码 | 可选开启；支持系统生成 6 位密码或自定义 6-64 位密码，可随时重置或关闭 |
 | 🔗 预览链接 | `GET /p/<code>` 返回存储的 HTML；配置预览域后主站只做 302 跳转 |
@@ -103,7 +103,7 @@ example.com {
 }
 ```
 
-反代场景保持 `TRUST_PROXY=1`，这样会话 Cookie 会在 HTTPS 下带 `Secure`，限流也能取到真实客户端 IP。
+反代场景保持 `TRUST_PROXY=1`，并确保反代传递 `X-Forwarded-Proto`，这样会话 Cookie 会在 HTTPS 下带 `Secure`、限流能取到真实客户端 IP，同源写请求的 Origin 协议校验也能通过。
 
 ### 预览隔离（强烈建议）
 
@@ -134,7 +134,14 @@ preview.example.com {
 PREVIEW_ORIGIN=https://preview.example.com
 ```
 
-Nginx 同理，只要保留原始 `Host`（`proxy_set_header Host $host;`）即可，应用会按 Host 分流。
+Nginx 同理，需要保留原始 `Host` 并传递协议：
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+应用会按 Host 分流，并按协议校验同源写请求。
 
 > 不要用「同域名不同端口」代替独立域名：Cookie 不按端口隔离，端口方案不能真正隔离会话。
 >
@@ -149,8 +156,8 @@ Nginx 同理，只要保留原始 `Host`（`proxy_set_header Host $host;`）即�
 | `DATA_DIR` | `/data` | 数据目录（本地运行请改成 `./data`） |
 | `BRAND_NAME` | `HTML 渲染器` | 页面标题/品牌名 |
 | `MAX_PASTE_BYTES` | `2097152` | 单页最大字节数（2 MB） |
-| `TRUST_PROXY` | `1`（compose） | 是否信任 `X-Forwarded-For` / `CF-Connecting-IP` / `X-Forwarded-Host`；直接暴露公网时设为 `0` |
-| `FETCH_TIMEOUT_MS` | `12000` | 抓取远程 URL 的超时（毫秒） |
+| `TRUST_PROXY` | `1`（compose） | 是否信任 `X-Forwarded-For` / `CF-Connecting-IP` / `X-Forwarded-Host` / `X-Forwarded-Proto`；直接暴露公网时设为 `0` |
+| `FETCH_TIMEOUT_MS` | `12000` | 抓取远程 URL 的总超时（毫秒，所有重定向共享） |
 | `URL_FETCH_ENABLED` | `1` | 是否允许从 URL 抓取；设为 `0` 可关闭该功能 |
 | `FETCH_ALLOWED_PORTS` | `80,443` | URL 抓取允许的端口白名单，逗号分隔 |
 | `BLOB_GC_GRACE_MS` | `600000` | 无引用 blob 的延迟回收时间（毫秒） |
@@ -172,6 +179,8 @@ data/
 ```
 
 旧版本的 `pastes/<code>.json`（内嵌 `html`）会在启动时自动迁移到 `blobs/`。
+
+服务启动时也会把没有被任何 paste 引用的孤儿 blob 加入延迟回收队列；如果存在无法加载的 paste 记录则跳过自动回收，避免误删仍待恢复的正文。
 
 备份：直接打包整个 `data/` 即可；容器本身无状态，可随时重建。
 
@@ -195,8 +204,8 @@ data/
 | POST | `/api/recover` | `{"username":"...","code":"...","newPassword":"..."}` | 用恢复码重置密码并登录 |
 | POST | `/api/account/delete` | `{"password":"...","confirmUsername":"..."}` | 注销账号并删除页面 |
 | GET | `/api/me` | — | 当前用户 |
-| GET | `/api/my?offset=&limit=` | — | `{total, stats, items:[{code,editKey,size,createdAt,...}]}` |
-| POST | `/api/delete` | `{"code":"..."}` | 删除自己的记录 |
+| GET | `/api/my?offset=&limit=&q=&type=` | — | `{total, matched, stats, items:[{code,editKey,size,createdAt,...}]}`；`total` 为全部记录数，`matched` 为筛选后记录数 |
+| POST | `/api/delete` | `{"code":"..."}` | 删除自己的记录，返回更新后的 `stats` |
 | POST | `/api/rename` | `{"code":"...","name":"...","key":"可选"}` | 重命名（登录所有者或持 key 均可） |
 | POST | `/api/link/password` | `{"code":"...","key":"可选","action":"generate|set|remove","password":"自定义时必填"}` | 设置/重置/关闭访问密码；`generate` 返回一次性明文 `password` |
 | GET | `/healthz` | — | `ok` |
@@ -212,7 +221,7 @@ data/
 | `Tab` | 编辑页代码框 | 插入两个空格（不跳出输入框） |
 | `/` | 我的页面 | 聚焦搜索框 |
 
-编辑页会显示当前字节数（接近 2 MB 变色警告），有未保存修改时关闭页面会提示；「我的页面」支持按「全部 / 代码 / URL」筛选、搜索、分页加载、弹窗内联重命名。
+编辑页会显示当前字节数（接近配置上限时变色警告），有未保存修改时关闭页面会提示；「我的页面」支持服务端全量搜索、按「全部 / 代码 / URL」筛选、分页加载与弹窗内联重命名。
 
 ## 项目结构
 
@@ -275,7 +284,7 @@ HOST=root@your-server ./deploy.sh
 - 密码使用 `crypto.scrypt`（N=16384）加盐哈希，会话 Cookie 为 `HttpOnly; SameSite=Lax`，HTTPS 下自动加 `Secure` 并使用 `__Host-` 前缀（host-only，降低子域 Cookie 注入风险）。改密、退出所有设备、恢复码重置都会递增 `sessionEpoch`，已有 token 立即失效；改密和管理员重置还会清空旧恢复码。
 - 恢复码在「账号安全」页面生成，只显示一次；每个恢复码只能使用一次。没有恢复码时，管理员可用 `npm run reset-password -- <username> <newPassword>` 重置并吊销旧会话。
 - 编辑密钥等同密码；匿名用户丢失后无法找回，登录用户可在「我的页面」查看。code 为 8 位、editKey 为 16 位，均由加密随机数生成。
-- URL 抓取做 SSRF 防护：DNS 只解析一次并固定到已校验 IP（防 DNS 重绑定），拦截 IPv4/IPv6 私网、回环、链路本地、元数据、NAT64、6to4、Teredo 等地址；默认只允许 80/443 端口，逐跳复验重定向，最多 5 跳、12 秒超时、2 MB；可用 `URL_FETCH_ENABLED=0` 完全关闭。
+- URL 抓取做 SSRF 防护：DNS 只解析一次并固定到已校验 IP（防 DNS 重绑定），拦截 IPv4/IPv6 私网、回环、链路本地、元数据、NAT64、6to4、Teredo 等地址；默认只允许 80/443 端口，逐跳复验重定向，最多 5 跳、所有重定向共享 12 秒总超时、默认 2 MB；可用 `URL_FETCH_ENABLED=0` 完全关闭。
 - 按 IP 限流：生成（登录 200 次/小时、匿名 60 次/小时）、保存 300 次/小时、登录注册 30 次/15 分钟。
 - 数据备份只需打包 `data/`，但请妥善保管 `secret.key`。
 

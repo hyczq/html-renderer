@@ -13,16 +13,26 @@
 const http = require('node:http');
 const crypto = require('node:crypto');
 const config = require('./config');
-const { sendJson, sendText, sendHtml, sendRedirect, sameOrigin, readForm } = require('./http');
+const {
+  sendBody,
+  sendJson,
+  sendText,
+  sendHtml,
+  sendRedirect,
+  sameOrigin,
+  readForm,
+} = require('./http');
 const { rateLimited } = require('./rate-limit');
 const auth = require('./auth');
 const handlers = require('./handlers');
 const store = require('./store');
 
 const CSP_PAGE =
-  "default-src 'self' 'unsafe-inline'; img-src * data:; connect-src 'self'; frame-ancestors 'none'";
+  "default-src 'self' 'unsafe-inline'; img-src * data:; connect-src 'self'; " +
+  "base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
 const CSP_EDIT =
-  "default-src 'self' 'unsafe-inline'; img-src * data:; connect-src 'self'; frame-ancestors 'none'";
+  "default-src 'self' 'unsafe-inline'; img-src * data:; connect-src 'self'; " +
+  "base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'";
 const CSP_PREVIEW_BASE =
   "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'none'";
 // 永远不要加 allow-same-origin：否则 sandbox 会失去隔离意义。
@@ -69,25 +79,56 @@ function sendNotFound(req, res, preview) {
   );
 }
 
+const STATIC_ASSETS = {
+  '/avatar.svg': {
+    body: config.avatarSvg,
+    contentType: 'image/svg+xml',
+    cacheControl: 'public, max-age=86400',
+  },
+  '/theme.css': {
+    body: config.themeCss,
+    contentType: 'text/css;charset=UTF-8',
+    cacheControl: 'public, max-age=300',
+  },
+  '/theme.js': {
+    body: config.themeJs,
+    contentType: 'text/javascript;charset=UTF-8',
+    cacheControl: 'public, max-age=300',
+  },
+};
+for (const asset of Object.values(STATIC_ASSETS)) {
+  // 同一份内容会按 Accept-Encoding 返回不同表示，因此使用弱 ETag。
+  const hash = crypto.createHash('sha256').update(asset.body).digest('base64url').slice(0, 22);
+  asset.etag = 'W/"' + hash + '"';
+}
+
+function etagMatches(header, etag) {
+  if (!header) return false;
+  const normalize = (value) => String(value).trim().replace(/^W\//, '');
+  if (String(header).trim() === '*') return true;
+  return String(header)
+    .split(',')
+    .some((part) => normalize(part) === normalize(etag));
+}
+
 /** 静态公共资源与品牌无关，预览域也可只读获取，供 404 / 页面外壳使用。 */
-function serveStaticAsset(res, pathname) {
-  if (pathname === '/avatar.svg') {
-    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=86400' });
-    res.end(config.avatarSvg);
+function serveStaticAsset(req, res, pathname) {
+  const asset = STATIC_ASSETS[pathname];
+  if (!asset) return false;
+  const headers = {
+    'Content-Type': asset.contentType,
+    'Cache-Control': asset.cacheControl,
+    ETag: asset.etag,
+    'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  };
+  if (etagMatches(req.headers['if-none-match'], asset.etag)) {
+    res.writeHead(304, { ...headers, Vary: 'Accept-Encoding' });
+    res.end();
     return true;
   }
-  if (pathname === '/theme.css' || pathname === '/theme.js') {
-    const isCss = pathname === '/theme.css';
-    res.writeHead(200, {
-      'Content-Type': isCss ? 'text/css;charset=UTF-8' : 'text/javascript;charset=UTF-8',
-      'Cache-Control': 'public, max-age=300',
-      'X-Content-Type-Options': 'nosniff',
-      'Cross-Origin-Resource-Policy': 'same-origin',
-    });
-    res.end(isCss ? config.themeCss : config.themeJs);
-    return true;
-  }
-  return false;
+  sendBody(res, asset.body, 200, headers);
+  return true;
 }
 
 function escapeHtml(value) {
@@ -179,161 +220,178 @@ async function handleUnlock(req, res, code, preview = false) {
 }
 
 function renderVars(extra = {}) {
-  return { BRAND: config.BRAND, PREVIEW_ORIGIN: config.PREVIEW_ORIGIN, DEFAULT_EXPIRY: config.DEFAULT_LINK_EXPIRY, ...extra };
+  return {
+    BRAND: config.BRAND,
+    PREVIEW_ORIGIN: config.PREVIEW_ORIGIN,
+    DEFAULT_EXPIRY: config.DEFAULT_LINK_EXPIRY,
+    MAX_BYTES: config.MAX_BYTES,
+    MAX_BYTES_LABEL: config.MAX_BYTES_LABEL,
+    ...extra,
+  };
+}
+
+async function handleRequest(req, res) {
+  const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
+  let pathname = u.pathname;
+  try {
+    pathname = decodeURIComponent(pathname);
+  } catch {
+    return sendText(res, 'Bad Request', 400);
+  }
+
+  const previewMatch = pathname.match(/^\/p\/([A-Za-z0-9]{4,32})\/?$/);
+
+  try {
+    const isGet = req.method === 'GET' || req.method === 'HEAD';
+    if (isGet && serveStaticAsset(req, res, pathname)) return;
+
+    // 预览域名是独立 origin：只允许只读预览，其他一律 404。
+    if (isPreviewHost(req)) {
+      if (isGet && previewMatch) {
+        return servePreview(req, res, previewMatch[1], true);
+      }
+      // 预览域只额外接受“解锁密码”这一种 POST，不暴露任何账号或写入 API。
+      // 解锁本身由链接密码鉴权；部分浏览器/隐私模式会发送 Origin: null，
+      // 不能因为 Origin 检查把正确的解锁请求挡掉。
+      if (req.method === 'POST' && previewMatch) {
+        return handleUnlock(req, res, previewMatch[1], true);
+      }
+      if (isGet) return sendNotFound(req, res, true);
+      return sendText(res, 'Not Found', 404);
+    }
+
+    if (isGet) {
+      if (pathname === '/' || pathname === '/index.html') {
+        if (!auth.anonIdFrom(req)) {
+          res.setHeader('Set-Cookie', auth.anonCookie(req, crypto.randomBytes(16).toString('hex')));
+        }
+        return sendHtml(res, config.render(config.templates.index, renderVars()), {
+          'Content-Security-Policy': CSP_PAGE,
+        });
+      }
+      if (pathname === '/login') {
+        return sendHtml(res, config.render(config.templates.login, renderVars()), {
+          'Content-Security-Policy': CSP_PAGE,
+        });
+      }
+      if (pathname === '/my') {
+        return sendHtml(res, config.render(config.templates.my, renderVars()), {
+          'Content-Security-Policy': CSP_PAGE,
+        });
+      }
+      if (pathname === '/settings') {
+        return sendHtml(res, config.render(config.templates.settings, renderVars()), {
+          'Content-Security-Policy': CSP_PAGE,
+        });
+      }
+      if (pathname === '/recover') {
+        return sendHtml(res, config.render(config.templates.recover, renderVars()), {
+          'Content-Security-Policy': CSP_PAGE,
+        });
+      }
+      if (pathname === '/healthz') return sendText(res, 'ok');
+
+      if (previewMatch) {
+        // 主站不再渲染任意 HTML；跳转到独立预览域，避免旧链接形成同源执行。
+        if (config.PREVIEW_ORIGIN) {
+          return sendRedirect(res, config.PREVIEW_ORIGIN + '/p/' + encodeURIComponent(previewMatch[1]));
+        }
+        return servePreview(req, res, previewMatch[1]);
+      }
+
+      const e = pathname.match(/^\/edit\/([A-Za-z0-9]{4,32})\/?$/);
+      if (e) {
+        return sendHtml(res, config.render(config.templates.edit, renderVars({ CODE: e[1] })), {
+          'Content-Security-Policy': CSP_EDIT,
+        });
+      }
+
+      if (pathname === '/api/get') return handlers.handleGet(req, res, u);
+      if (pathname === '/api/me') return handlers.handleMe(req, res);
+      if (pathname === '/api/my') {
+        return handlers.handleMy(req, res, u, await auth.currentUser(req));
+      }
+
+      if (pathname.startsWith('/api/')) {
+        return sendJson(res, { success: false, error: 'Not Found' }, 404);
+      }
+      return sendNotFound(req, res, false);
+    }
+
+    if (req.method === 'POST') {
+      // 解锁表单按链接密码鉴权（见 handleUnlock），不依赖 Origin，
+      // 以兼容发送 Origin: null 的浏览器/隐私模式。
+      if (previewMatch) {
+        if (config.PREVIEW_ORIGIN) {
+          return sendRedirect(
+            res,
+            config.PREVIEW_ORIGIN + '/p/' + encodeURIComponent(previewMatch[1]),
+            303
+          );
+        }
+        return handleUnlock(req, res, previewMatch[1], false);
+      }
+      if (!sameOrigin(req)) {
+        return sendJson(res, { success: false, error: '非法请求来源' }, 403);
+      }
+      if (pathname === '/generate') {
+        let aid = auth.anonIdFrom(req);
+        if (!aid) {
+          aid = crypto.randomBytes(16).toString('hex');
+          res.setHeader('Set-Cookie', auth.anonCookie(req, aid));
+        }
+        return handlers.handleGenerate(req, res, await auth.currentUser(req), aid);
+      }
+      if (pathname === '/api/save') return handlers.handleSave(req, res);
+      if (pathname === '/api/register') return handlers.handleRegister(req, res);
+      if (pathname === '/api/login') return handlers.handleLogin(req, res);
+      if (pathname === '/api/recover') return handlers.handleRecover(req, res);
+      if (pathname === '/api/password') {
+        return handlers.handleChangePassword(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/logout-all') {
+        return handlers.handleLogoutAll(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/recovery-codes') {
+        return handlers.handleGenerateRecoveryCodes(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/account/delete') {
+        return handlers.handleDeleteAccount(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/logout') {
+        res.setHeader('Set-Cookie', auth.clearSessionCookie(req));
+        return sendJson(res, { success: true });
+      }
+      if (pathname === '/api/delete') {
+        return handlers.handleDelete(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/rename') {
+        return handlers.handleRename(req, res, await auth.currentUser(req));
+      }
+      if (pathname === '/api/link/password') {
+        return handlers.handleLinkPassword(req, res, await auth.currentUser(req));
+      }
+      return sendJson(res, { success: false, error: 'Not Found' }, 404);
+    }
+
+    res.writeHead(405, { Allow: 'GET, POST' });
+    res.end('Method Not Allowed');
+  } catch (err) {
+    console.error('[server] unhandled', err);
+    if (!res.headersSent) sendText(res, 'Internal Server Error', 500);
+    else res.end();
+  }
 }
 
 function createServer() {
-  const server = http.createServer(async (req, res) => {
-    const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
-    let pathname = u.pathname;
-    try {
-      pathname = decodeURIComponent(pathname);
-    } catch {
-      return sendText(res, 'Bad Request', 400);
-    }
-
-    const previewMatch = pathname.match(/^\/p\/([A-Za-z0-9]{4,32})\/?$/);
-
-    try {
-      const isGet = req.method === 'GET' || req.method === 'HEAD';
-      if (isGet && serveStaticAsset(res, pathname)) return;
-
-      // 预览域名是独立 origin：只允许只读预览，其他一律 404。
-      if (isPreviewHost(req)) {
-        if (isGet && previewMatch) {
-          return servePreview(req, res, previewMatch[1], true);
-        }
-        // 预览域只额外接受“解锁密码”这一种 POST，不暴露任何账号或写入 API。
-        // 解锁本身由链接密码鉴权；部分浏览器/隐私模式会发送 Origin: null，
-        // 不能因为 Origin 检查把正确的解锁请求挡掉。
-        if (req.method === 'POST' && previewMatch) {
-          return handleUnlock(req, res, previewMatch[1], true);
-        }
-        if (isGet) return sendNotFound(req, res, true);
-        return sendText(res, 'Not Found', 404);
-      }
-
-      if (isGet) {
-        if (pathname === '/' || pathname === '/index.html') {
-          if (!auth.anonIdFrom(req)) {
-            res.setHeader('Set-Cookie', auth.anonCookie(req, crypto.randomBytes(16).toString('hex')));
-          }
-          return sendHtml(res, config.render(config.templates.index, renderVars()), {
-            'Content-Security-Policy': CSP_PAGE,
-          });
-        }
-        if (pathname === '/login') {
-          return sendHtml(res, config.render(config.templates.login, renderVars()), {
-            'Content-Security-Policy': CSP_PAGE,
-          });
-        }
-        if (pathname === '/my') {
-          return sendHtml(res, config.render(config.templates.my, renderVars()), {
-            'Content-Security-Policy': CSP_PAGE,
-          });
-        }
-        if (pathname === '/settings') {
-          return sendHtml(res, config.render(config.templates.settings, renderVars()), {
-            'Content-Security-Policy': CSP_PAGE,
-          });
-        }
-        if (pathname === '/recover') {
-          return sendHtml(res, config.render(config.templates.recover, renderVars()), {
-            'Content-Security-Policy': CSP_PAGE,
-          });
-        }
-        if (pathname === '/healthz') return sendText(res, 'ok');
-
-        if (previewMatch) {
-          // 主站不再渲染任意 HTML；跳转到独立预览域，避免旧链接形成同源执行。
-          if (config.PREVIEW_ORIGIN) {
-            return sendRedirect(res, config.PREVIEW_ORIGIN + '/p/' + encodeURIComponent(previewMatch[1]));
-          }
-          return servePreview(req, res, previewMatch[1]);
-        }
-
-        const e = pathname.match(/^\/edit\/([A-Za-z0-9]{4,32})\/?$/);
-        if (e) {
-          return sendHtml(res, config.render(config.templates.edit, renderVars({ CODE: e[1] })), {
-            'Content-Security-Policy': CSP_EDIT,
-          });
-        }
-
-        if (pathname === '/api/get') return handlers.handleGet(req, res, u);
-        if (pathname === '/api/me') return handlers.handleMe(req, res);
-        if (pathname === '/api/my') {
-          return handlers.handleMy(req, res, u, await auth.currentUser(req));
-        }
-
-        if (pathname.startsWith('/api/')) {
-          return sendJson(res, { success: false, error: 'Not Found' }, 404);
-        }
-        return sendNotFound(req, res, false);
-      }
-
-      if (req.method === 'POST') {
-        // 解锁表单按链接密码鉴权（见 handleUnlock），不依赖 Origin，
-        // 以兼容发送 Origin: null 的浏览器/隐私模式。
-        if (previewMatch) {
-          if (config.PREVIEW_ORIGIN) {
-            return sendRedirect(
-              res,
-              config.PREVIEW_ORIGIN + '/p/' + encodeURIComponent(previewMatch[1]),
-              303
-            );
-          }
-          return handleUnlock(req, res, previewMatch[1], false);
-        }
-        if (!sameOrigin(req)) {
-          return sendJson(res, { success: false, error: '非法请求来源' }, 403);
-        }
-        if (pathname === '/generate') {
-          let aid = auth.anonIdFrom(req);
-          if (!aid) {
-            aid = crypto.randomBytes(16).toString('hex');
-            res.setHeader('Set-Cookie', auth.anonCookie(req, aid));
-          }
-          return handlers.handleGenerate(req, res, await auth.currentUser(req), aid);
-        }
-        if (pathname === '/api/save') return handlers.handleSave(req, res);
-        if (pathname === '/api/register') return handlers.handleRegister(req, res);
-        if (pathname === '/api/login') return handlers.handleLogin(req, res);
-        if (pathname === '/api/recover') return handlers.handleRecover(req, res);
-        if (pathname === '/api/password') {
-          return handlers.handleChangePassword(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/logout-all') {
-          return handlers.handleLogoutAll(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/recovery-codes') {
-          return handlers.handleGenerateRecoveryCodes(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/account/delete') {
-          return handlers.handleDeleteAccount(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/logout') {
-          res.setHeader('Set-Cookie', auth.clearSessionCookie(req));
-          return sendJson(res, { success: true });
-        }
-        if (pathname === '/api/delete') {
-          return handlers.handleDelete(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/rename') {
-          return handlers.handleRename(req, res, await auth.currentUser(req));
-        }
-        if (pathname === '/api/link/password') {
-          return handlers.handleLinkPassword(req, res, await auth.currentUser(req));
-        }
-        return sendJson(res, { success: false, error: 'Not Found' }, 404);
-      }
-
-      res.writeHead(405, { Allow: 'GET, POST' });
-      res.end('Method Not Allowed');
-    } catch (err) {
+  const server = http.createServer((req, res) => {
+    // 路由处理器是异步函数。即使某个分支忘了 await，也要在顶层接住 rejection，
+    // 否则 Node 会把它当作 unhandledRejection，可能直接终止整个服务。
+    handleRequest(req, res).catch((err) => {
       console.error('[server] unhandled', err);
       if (!res.headersSent) sendText(res, 'Internal Server Error', 500);
       else res.end();
-    }
+    });
   });
 
   server.keepAliveTimeout = 65000;

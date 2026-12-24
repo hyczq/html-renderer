@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
+<meta name="max-paste-bytes" content="{{MAX_BYTES}}">
 <title>编辑 - {{BRAND}}</title>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js"></script>
@@ -116,7 +117,7 @@
       </div>
       <div class="bar-meta">
         <span class="save-state" id="saveState">加载中...</span>
-        <span class="hint"><span id="size" class="size">0 B</span><span> / 2 MB · Ctrl/⌘ + S 保存</span></span>
+        <span class="hint"><span id="size" class="size">0 B</span><span> / {{MAX_BYTES_LABEL}} · Ctrl/⌘ + S 保存</span></span>
       </div>
     </div>
     <div class="size-meter" aria-hidden="true"><span id="sizeBar"></span></div>
@@ -137,16 +138,18 @@ var saveState=document.getElementById("saveState");
 var svbDefault='<span class="ico ico-check" aria-hidden="true"></span>保存修改';
 var dirty=false,loaded=false,failed=false,saving=false,editVersion=0;
 var linkInfo=null;
+var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
+var warnBytes=Math.floor(maxBytes*0.9);
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function sts(m,t){HR.toast(m,t,2200)}
 function updateSize(){
   var n=0;
   try{n=new Blob([ta.value]).size}catch(e){n=ta.value.length}
-  var pct=Math.min(100,n/2097152*100);
+  var pct=Math.min(100,n/maxBytes*100);
   sizeBar.style.width=pct+"%";
-  sizeBar.className=n>2097152?"danger":n>1887436?"warn":"";
+  sizeBar.className=n>maxBytes?"danger":n>warnBytes?"warn":"";
   sizeEl.textContent=(n<1024?n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(2)+" MB");
-  sizeEl.className="size"+(n>2097152?" danger":n>1887436?" warn":"");
+  sizeEl.className="size"+(n>maxBytes?" danger":n>warnBytes?" warn":"");
 }
 function updateSaveState(){
   if(saving){svb.disabled=true;svb.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>保存中...';saveState.textContent="保存中...";saveState.className="save-state dirty";return}

@@ -5,7 +5,7 @@
  */
 
 const zlib = require('node:zlib');
-const { MAX_BODY, MAX_BYTES, TRUST_PROXY } = require('./config');
+const { MAX_BODY, MAX_BYTES_LABEL, TRUST_PROXY } = require('./config');
 
 const MIN_COMPRESS_BYTES = 1024;
 const COMPRESSIBLE_TYPE = /^(?:text\/|application\/(?:json|javascript|xml|xhtml\+xml)|image\/svg\+xml)/i;
@@ -29,6 +29,7 @@ function sendBody(res, body, status, headers) {
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   const out = { ...headers };
   const type = out['Content-Type'] || '';
+  const compressible = COMPRESSIBLE_TYPE.test(type);
 
   function write(payload) {
     if (res.headersSent || res.writableEnded || res.destroyed) return;
@@ -43,18 +44,19 @@ function sendBody(res, body, status, headers) {
     }
   }
 
+  if (compressible) {
+    // 即使本次返回未压缩内容，也要让共享缓存按 Accept-Encoding 区分版本。
+    out['Vary'] = out['Vary'] ? out['Vary'] + ', Accept-Encoding' : 'Accept-Encoding';
+  }
+
   const shouldCompress =
-    req &&
-    buf.length >= MIN_COMPRESS_BYTES &&
-    COMPRESSIBLE_TYPE.test(type) &&
-    acceptsGzip(req);
+    req && buf.length >= MIN_COMPRESS_BYTES && compressible && acceptsGzip(req);
 
   if (!shouldCompress) return write(buf);
 
   zlib.gzip(buf, { level: 6 }, (err, gz) => {
     if (!err && gz.length < buf.length) {
       out['Content-Encoding'] = 'gzip';
-      out['Vary'] = out['Vary'] ? out['Vary'] + ', Accept-Encoding' : 'Accept-Encoding';
       return write(gz);
     }
     write(buf);
@@ -126,12 +128,12 @@ function readBody(req, limit) {
 }
 
 function sendBodyError(res, req, err) {
-  const maxMb = Math.round((MAX_BYTES / 1024 / 1024) * 10) / 10;
   sendJson(
     res,
     {
       success: false,
-      error: err && err.code === 'TOO_LARGE' ? `内容过大，最大 ${maxMb}MB` : '请求格式错误',
+      error:
+        err && err.code === 'TOO_LARGE' ? `内容过大，最大 ${MAX_BYTES_LABEL}` : '请求格式错误',
     },
     200,
     { Connection: 'close' }
@@ -146,11 +148,17 @@ function sendBodyError(res, req, err) {
 async function readJson(req) {
   const buf = await readBody(req, MAX_BODY);
   if (!buf.length) return {};
+  let parsed;
   try {
-    return JSON.parse(buf.toString('utf8'));
+    parsed = JSON.parse(buf.toString('utf8'));
   } catch {
     throw Object.assign(new Error('invalid json'), { code: 'BAD_JSON' });
   }
+  // API 请求体必须是对象；null / 数组 / 标量会让处理器按字段访问时抛错。
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw Object.assign(new Error('invalid json body'), { code: 'BAD_JSON' });
+  }
+  return parsed;
 }
 
 /** 读取 application/x-www-form-urlencoded 表单（链接解锁页使用）。 */
@@ -170,19 +178,33 @@ function clientIp(req) {
   return req.socket.remoteAddress || '0.0.0.0';
 }
 
-/** 有 Origin 时必须与 Host 同源（防御基础 CSRF）。 */
+/** 取当前请求对外呈现的协议；反向代理后依赖可信的 X-Forwarded-Proto。 */
+function requestProtocol(req) {
+  if (req.socket && req.socket.encrypted) return 'https:';
+  if (TRUST_PROXY) {
+    const proto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    if (proto === 'https') return 'https:';
+  }
+  return 'http:';
+}
+
+/** 有 Origin 时必须与 Host 同源，且协议一致（防御基础 CSRF）。 */
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
   try {
     const u = new URL(origin);
-    return u.host === (req.headers.host || '');
+    return u.protocol === requestProtocol(req) && u.host === (req.headers.host || '');
   } catch {
     return false;
   }
 }
 
 module.exports = {
+  sendBody,
   sendJson,
   sendText,
   sendHtml,
@@ -192,5 +214,6 @@ module.exports = {
   readJson,
   readForm,
   clientIp,
+  requestProtocol,
   sameOrigin,
 };

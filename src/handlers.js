@@ -61,6 +61,19 @@ function publicPasteMeta(paste) {
   };
 }
 
+/** 同一 hash 的多个链接只占一份正文，统计时按 hash 去重。 */
+function pasteStats(pastes) {
+  const seenHashes = new Set();
+  let totalBytes = 0;
+  for (const paste of pastes) {
+    const key = paste.hash || 'code:' + paste.code;
+    if (seenHashes.has(key)) continue;
+    seenHashes.add(key);
+    totalBytes += Number(paste.size || 0);
+  }
+  return { count: pastes.length, bytes: totalBytes };
+}
+
 /**
  * 去重是否可复用：只有未设密码、非单次、有效期档位相同，且剩余时间不短于
  * 该档位的链接才复用。5 分钟容差用于覆盖“刚创建、剩余时间略短于整档”的情况。
@@ -167,6 +180,9 @@ async function handleChangePassword(req, res, user) {
     if (e.message === '旧密码错误') {
       return sendJson(res, { success: false, error: '旧密码错误' });
     }
+    if (e.message === '账号状态已变化，请重试') {
+      return sendJson(res, { success: false, error: e.message });
+    }
     return sendJson(res, { success: false, error: '修改失败，请重试' });
   }
 }
@@ -201,9 +217,12 @@ async function handleGenerateRecoveryCodes(req, res, user) {
     return sendJson(res, { success: false, error: '密码错误' });
   }
   try {
-    const codes = await auth.createRecoveryCodes(user.id);
+    const codes = await auth.createRecoveryCodes(user);
     return sendJson(res, { success: true, codes });
-  } catch {
+  } catch (e) {
+    if (e.message === '账号状态已变化，请重试') {
+      return sendJson(res, { success: false, error: e.message });
+    }
     return sendJson(res, { success: false, error: '生成恢复码失败，请重试' });
   }
 }
@@ -256,16 +275,21 @@ async function handleDeleteAccount(req, res, user) {
   }
   try {
     await store.withLock(async () => {
+      // 密码校验发生在锁外；进入写锁后再次确认快照，避免并发改密后的旧请求继续生效。
+      const fresh = await auth.assertUserFresh(user);
       // 必须包含已过期/已消费的记录，否则注销后这些元数据会残留在 pastes/。
       const pages = store.allPastes().filter((paste) => paste.userId === user.id);
       for (const paste of pages) {
         await store.deletePasteLocked(paste.code);
       }
-      await auth.deleteUserLocked(user);
+      await auth.deleteUserLocked(fresh);
     });
     res.setHeader('Set-Cookie', auth.clearSessionCookie(req));
     return sendJson(res, { success: true });
   } catch (e) {
+    if (e.message === '账号状态已变化，请重试') {
+      return sendJson(res, { success: false, error: e.message });
+    }
     console.error('[account-delete] failed', e);
     return sendJson(res, { success: false, error: '注销失败，请重试' });
   }
@@ -275,6 +299,11 @@ async function handleMy(req, res, url, user) {
   if (!user) return sendJson(res, { success: false, error: '未登录', needLogin: true });
   const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
   const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100) || 100));
+  const q = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
+  const type = String(url.searchParams.get('type') || '').trim().toLowerCase();
+  if (type && type !== 'all' && type !== 'code' && type !== 'url') {
+    return sendJson(res, { success: false, error: '筛选类型无效' });
+  }
   const items = store.listUserPastes(user.id).map((p) => ({
     code: p.code,
     editKey: p.editKey,
@@ -288,20 +317,21 @@ async function handleMy(req, res, url, user) {
     ...publicPasteMeta(p),
   }));
   items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  // 同一 hash 的多个链接只占一份正文，统计时按 hash 去重。
-  const seenHashes = new Set();
-  let totalBytes = 0;
-  for (const item of items) {
-    const key = item.hash || 'code:' + item.code;
-    if (seenHashes.has(key)) continue;
-    seenHashes.add(key);
-    totalBytes += Number(item.size || 0);
-  }
+  const filtered = items.filter((item) => {
+    if (type && type !== 'all' && item.type !== type) return false;
+    if (!q) return true;
+    return (
+      String(item.name || '').toLowerCase().includes(q) ||
+      item.code.toLowerCase().includes(q) ||
+      String(item.type || '').toLowerCase().includes(q)
+    );
+  });
   return sendJson(res, {
     success: true,
     total: items.length,
-    stats: { count: items.length, bytes: totalBytes },
-    items: items.slice(offset, offset + limit),
+    matched: filtered.length,
+    stats: pasteStats(items),
+    items: filtered.slice(offset, offset + limit),
   });
 }
 
@@ -320,7 +350,10 @@ async function handleDelete(req, res, user) {
   if (paste.userId !== user.id) return sendJson(res, { success: false, error: '无权删除该页面' });
 
   await store.withLock(() => store.deletePasteLocked(code));
-  return sendJson(res, { success: true });
+  return sendJson(res, {
+    success: true,
+    stats: pasteStats(store.listUserPastes(user.id)),
+  });
 }
 
 /** 调用方必须已持有 withLock，避免锁重入死锁。 */
@@ -374,7 +407,7 @@ async function handleGenerate(req, res, user, anonId) {
 
   const size = Buffer.byteLength(html, 'utf8');
   if (size > config.MAX_BYTES) {
-    return sendJson(res, { success: false, error: '内容过大，最大 2MB' });
+    return sendJson(res, { success: false, error: `内容过大，最大 ${config.MAX_BYTES_LABEL}` });
   }
 
   const hash = store.sha256(html);
@@ -519,7 +552,7 @@ async function handleSave(req, res) {
   const html = typeof body.html === 'string' ? body.html : '';
   const size = Buffer.byteLength(html, 'utf8');
   if (size > config.MAX_BYTES) {
-    return sendJson(res, { success: false, error: '内容过大，最大 2MB' });
+    return sendJson(res, { success: false, error: `内容过大，最大 ${config.MAX_BYTES_LABEL}` });
   }
   const hash = store.sha256(html);
   const patch = { hash, size, html };

@@ -170,6 +170,10 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(home.text, /测试渲染器/);
     assert.match(home.text, /viewport-fit=cover/);
     assert.match(home.text, /@media\(max-width:600px\)/);
+    const homeCsp = home.headers.get('content-security-policy') || '';
+    assert.match(homeCsp, /base-uri 'none'/);
+    assert.match(homeCsp, /object-src 'none'/);
+    assert.match(homeCsp, /form-action 'self'/);
 
     // 有效期与访问密码在点击生成后弹出的设置弹窗中，而不是首页表单内。
     assert.match(home.text, /id="genModal"/);
@@ -233,11 +237,58 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const plain = await rawGet(baseUrl + '/', { 'Accept-Encoding': 'identity' });
     assert.equal(plain.status, 200);
     assert.equal(plain.headers['content-encoding'], undefined);
+    assert.match(String(plain.headers.vary || ''), /Accept-Encoding/);
     assert.match(plain.body.toString('utf8'), /测试渲染器/);
     assert.ok(compressed.body.length < plain.body.length);
 
     const disabled = await rawGet(baseUrl + '/', { 'Accept-Encoding': 'gzip;q=0' });
     assert.equal(disabled.headers['content-encoding'], undefined);
+    assert.match(String(disabled.headers.vary || ''), /Accept-Encoding/);
+
+    const cssGzip = await rawGet(baseUrl + '/theme.css', { 'Accept-Encoding': 'gzip' });
+    assert.equal(cssGzip.status, 200);
+    assert.equal(cssGzip.headers['content-encoding'], 'gzip');
+    assert.ok(cssGzip.headers.etag, '静态资源应带 ETag');
+    assert.match(zlib.gunzipSync(cssGzip.body).toString('utf8'), /\.topbar/);
+    const cssPlain = await rawGet(baseUrl + '/theme.css', { 'Accept-Encoding': 'identity' });
+    assert.equal(cssPlain.headers['content-encoding'], undefined);
+    assert.match(String(cssPlain.headers.vary || ''), /Accept-Encoding/);
+    assert.equal(cssPlain.headers.etag, cssGzip.headers.etag, '不同编码应共用弱 ETag');
+    assert.match(cssPlain.body.toString('utf8'), /\.topbar/);
+    assert.ok(cssGzip.body.length < cssPlain.body.length, '静态 CSS 应通过 gzip 减小体积');
+
+    const cssNotModified = await rawGet(baseUrl + '/theme.css', {
+      'Accept-Encoding': 'gzip',
+      'If-None-Match': cssGzip.headers.etag,
+    });
+    assert.equal(cssNotModified.status, 304);
+    assert.equal(cssNotModified.body.length, 0);
+    assert.equal(cssNotModified.headers.etag, cssGzip.headers.etag);
+    assert.match(String(cssNotModified.headers.vary || ''), /Accept-Encoding/);
+
+    const cssIdentityNotModified = await rawGet(baseUrl + '/theme.css', {
+      'Accept-Encoding': 'identity',
+      'If-None-Match': cssGzip.headers.etag,
+    });
+    assert.equal(cssIdentityNotModified.status, 304);
+
+    const cssStale = await rawGet(baseUrl + '/theme.css', {
+      'Accept-Encoding': 'gzip',
+      'If-None-Match': '"stale"',
+    });
+    assert.equal(cssStale.status, 200);
+    assert.equal(cssStale.headers['content-encoding'], 'gzip');
+
+    const jsGzip = await rawGet(baseUrl + '/theme.js', { 'Accept-Encoding': 'gzip' });
+    assert.equal(jsGzip.status, 200);
+    assert.equal(jsGzip.headers['content-encoding'], 'gzip');
+    assert.ok(jsGzip.headers.etag, 'theme.js 应带 ETag');
+    assert.match(zlib.gunzipSync(jsGzip.body).toString('utf8'), /localStorage/);
+
+    const jsHeadNotModified = await rawRequest('HEAD', baseUrl + '/theme.js', {
+      'If-None-Match': jsGzip.headers.etag,
+    });
+    assert.equal(jsHeadNotModified.status, 304);
   });
 
   const pageA =
@@ -269,6 +320,10 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const editPage = await anon.get(`/edit/${gen.json.code}?key=${gen.json.editKey}`);
     assert.equal(editPage.status, 200);
     assert.match(editPage.text, new RegExp(gen.json.code));
+    const editCsp = editPage.headers.get('content-security-policy') || '';
+    assert.match(editCsp, /base-uri 'none'/);
+    assert.match(editCsp, /object-src 'none'/);
+    assert.match(editCsp, /form-action 'self'/);
 
     const wrong = await anon.json('/api/get?code=' + gen.json.code + '&key=wrong');
     assert.equal(wrong.json.success, false);
@@ -494,6 +549,20 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(open.text, page);
   });
 
+  await t.test('写接口拒绝同主机跨协议 Origin', async () => {
+    const host = new URL(baseUrl).host;
+    const crossScheme = await rawRequest('POST', baseUrl + '/api/logout', {
+      Origin: 'https://' + host,
+    });
+    assert.equal(crossScheme.status, 403);
+
+    const sameScheme = await rawRequest('POST', baseUrl + '/api/logout', {
+      Origin: 'http://' + host,
+    });
+    assert.equal(sameScheme.status, 200);
+    assert.equal(JSON.parse(sameScheme.body.toString('utf8')).success, true);
+  });
+
   const username = 'tester_' + Date.now().toString(36);
   const password = 'test-pass-123';
 
@@ -566,6 +635,72 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(preview.status, 404);
   });
 
+  await t.test('删除共享正文的链接后统计仍按 hash 去重', async () => {
+    const page = '<html><head><title>共享统计</title></head><body>shared stats</body></html>';
+    const week = await client.post('/generate', { type: 'code', code: page, expiry: '7d' });
+    const day = await client.post('/generate', { type: 'code', code: page, expiry: '1d' });
+    assert.equal(week.json.success, true, week.text);
+    assert.equal(day.json.success, true, day.text);
+    assert.notEqual(week.json.code, day.json.code, '不同有效期应创建独立链接');
+
+    const before = await client.json('/api/my');
+    assert.equal(before.json.success, true);
+    const size = Buffer.byteLength(page, 'utf8');
+
+    const first = await client.post('/api/delete', { code: week.json.code });
+    assert.equal(first.json.success, true, first.text);
+    assert.equal(first.json.stats.count, before.json.stats.count - 1);
+    assert.equal(first.json.stats.bytes, before.json.stats.bytes, '仍有一个链接引用同一正文');
+
+    const second = await client.post('/api/delete', { code: day.json.code });
+    assert.equal(second.json.success, true, second.text);
+    assert.equal(second.json.stats.bytes, before.json.stats.bytes - size);
+
+    const after = await client.json('/api/my');
+    assert.deepEqual(after.json.stats, second.json.stats);
+  });
+
+  await t.test('我的页面搜索与类型筛选覆盖全部历史', async () => {
+    const created = [];
+    for (let i = 0; i < 6; i++) {
+      const title = `搜索测试 ${String(i).padStart(2, '0')}`;
+      const page = `<html><head><title>${title}</title></head><body>${i}</body></html>`;
+      const gen = await client.post('/generate', { type: 'code', code: page });
+      assert.equal(gen.json.success, true, gen.text);
+      created.push(gen.json.code);
+    }
+
+    const all = await client.json('/api/my?limit=200');
+    assert.equal(all.json.success, true);
+    assert.equal(all.json.matched, all.json.total, '无筛选时 matched 应等于 total');
+
+    const common = await client.json('/api/my?limit=10&q=' + encodeURIComponent('搜索测试'));
+    assert.equal(common.json.success, true);
+    assert.equal(common.json.matched, 6);
+    assert.equal(common.json.items.length, 6);
+    assert.equal(common.json.total, all.json.total, 'total 仍表示全部记录数');
+    assert.deepEqual(common.json.stats, all.json.stats, '筛选不应改变账户总统计');
+
+    const firstPage = await client.json('/api/my?limit=2&q=' + encodeURIComponent('搜索测试'));
+    assert.equal(firstPage.json.matched, 6);
+    assert.equal(firstPage.json.items.length, 2);
+
+    const oldest = await client.json(
+      '/api/my?limit=10&q=' + encodeURIComponent('搜索测试 00')
+    );
+    assert.equal(oldest.json.matched, 1);
+    assert.equal(oldest.json.items.length, 1);
+    assert.equal(oldest.json.items[0].code, created[0]);
+
+    const urls = await client.json('/api/my?limit=200&type=url');
+    assert.equal(urls.json.success, true);
+    assert.equal(urls.json.matched, 0);
+    assert.equal(urls.json.items.length, 0);
+
+    const invalid = await client.json('/api/my?type=pdf');
+    assert.equal(invalid.json.success, false);
+  });
+
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {
     const res = await anon.post('/generate', {
       type: 'url',
@@ -591,6 +726,25 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const api = await client.json('/api/nope');
     assert.equal(api.status, 404);
     assert.equal(api.json.success, false);
+  });
+
+  await t.test('非对象 JSON 请求体返回格式错误且服务保持可用', async () => {
+    for (const body of ['null', '[]', '"text"', '123']) {
+      const res = await rawRequest(
+        'POST',
+        baseUrl + '/api/login',
+        { 'Content-Type': 'application/json' },
+        body
+      );
+      assert.equal(res.status, 200);
+      const json = JSON.parse(res.body.toString('utf8'));
+      assert.equal(json.success, false, body);
+      assert.equal(json.error, '请求格式错误', body);
+    }
+
+    const health = await client.get('/healthz');
+    assert.equal(health.status, 200);
+    assert.equal(health.text, 'ok');
   });
 
   assert.equal(stderr, '', '服务不应向 stderr 输出错误');
@@ -792,6 +946,68 @@ test('未配置预览域名时禁止关闭 CSP sandbox', () => {
   assert.match(result.stderr, /PREVIEW_SANDBOX/);
 });
 
+test('页面与接口的大小限制跟随 MAX_PASTE_BYTES 配置', async (t) => {
+  const port = await freePort();
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-limit-'));
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const maxBytes = 1024 * 1024;
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      DATA_DIR: dataDir,
+      TRUST_PROXY: '0',
+      MAX_PASTE_BYTES: String(maxBytes),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(async () => {
+    await stopServer(child);
+    await fs.rm(dataDir, { recursive: true, force: true });
+  });
+  await waitForHealth(baseUrl);
+  const client = createClient(baseUrl);
+
+  const home = await client.get('/');
+  assert.match(home.text, /<meta name="max-paste-bytes" content="1048576">/);
+  assert.match(home.text, /最大 1MB/);
+  assert.equal(home.text.includes('最大 2MB'), false);
+
+  const page = '<html><head><title>限制测试</title></head><body>small</body></html>';
+  const gen = await client.post('/generate', { type: 'code', code: page });
+  assert.equal(gen.json.success, true, gen.text);
+
+  const edit = await client.get('/edit/' + gen.json.code);
+  assert.match(edit.text, /<meta name="max-paste-bytes" content="1048576">/);
+  assert.match(edit.text, /\/ 1MB/);
+  assert.equal(edit.text.includes('/ 2 MB'), false);
+
+  const over = '<html><body>' + 'x'.repeat(maxBytes) + '</body></html>';
+  const tooBig = await client.post('/generate', { type: 'code', code: over });
+  assert.equal(tooBig.json.success, false);
+  assert.equal(tooBig.json.error, '内容过大，最大 1MB');
+
+  const tooBigSave = await client.post('/api/save', {
+    code: gen.json.code,
+    key: gen.json.editKey,
+    html: over,
+  });
+  assert.equal(tooBigSave.json.success, false);
+  assert.equal(tooBigSave.json.error, '内容过大，最大 1MB');
+
+  const hugeBody = JSON.stringify({ type: 'code', code: 'x'.repeat(maxBytes * 2) });
+  const tooBigBody = await rawRequest(
+    'POST',
+    baseUrl + '/generate',
+    { 'Content-Type': 'application/json' },
+    hugeBody
+  );
+  assert.equal(tooBigBody.status, 200);
+  assert.equal(JSON.parse(tooBigBody.body.toString('utf8')).error, '内容过大，最大 1MB');
+});
+
 test('HTTPS 代理下会话 Cookie 使用 __Host- 前缀', async (t) => {
   const port = await freePort();
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-cookie-'));
@@ -837,6 +1053,19 @@ test('HTTPS 代理下会话 Cookie 使用 __Host- 前缀', async (t) => {
   const cleared = logout.headers['set-cookie'] || [];
   assert.ok(cleared.some((c) => c.startsWith('hr_session=')));
   assert.ok(cleared.some((c) => c.startsWith('__Host-hr_session=')));
+
+  const proxyHost = `127.0.0.1:${port}`;
+  const crossScheme = await rawRequest('POST', baseUrl + '/api/logout', {
+    'X-Forwarded-Proto': 'https',
+    Origin: 'http://' + proxyHost,
+  });
+  assert.equal(crossScheme.status, 403);
+
+  const sameScheme = await rawRequest('POST', baseUrl + '/api/logout', {
+    'X-Forwarded-Proto': 'https',
+    Origin: 'https://' + proxyHost,
+  });
+  assert.equal(sameScheme.status, 200);
 });
 
 test('SSRF：IPv6 私网覆盖与端口白名单', async () => {
@@ -874,6 +1103,80 @@ test('SSRF：IPv6 私网覆盖与端口白名单', async () => {
   await assert.rejects(resolvePublicHost('127.0.0.1'), /不允许访问该地址/);
   await assert.rejects(fetchHtml('http://example.com:22/'), /端口不允许访问/);
   await assert.rejects(fetchHtml('ftp://example.com/'), /仅支持 http\/https/);
+});
+
+test('URL 抓取共享总超时并允许最多 5 次重定向', async () => {
+  const { fetchHtml } = require(path.join(ROOT, 'src/fetch-html.js'));
+  const resolveHost = async () => [{ address: '93.184.216.34', family: 4 }];
+  const deadlines = [];
+  let calls = 0;
+  const request = async (url, records, deadline) => {
+    calls++;
+    deadlines.push(deadline);
+    if (calls <= 5) {
+      return {
+        status: 302,
+        headers: { location: '/next-' + calls },
+        location: '/next-' + calls,
+        body: null,
+      };
+    }
+    return {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+      body: Buffer.from('<html>ok</html>'),
+    };
+  };
+
+  const html = await fetchHtml('http://example.com/start', { resolveHost, request });
+  assert.equal(html, '<html>ok</html>');
+  assert.equal(calls, 6);
+  assert.equal(new Set(deadlines).size, 1, '所有重定向应共享同一个截止时间');
+
+  calls = 0;
+  await assert.rejects(
+    fetchHtml('http://example.com/loop', {
+      resolveHost,
+      request: async () => {
+        calls++;
+        return { status: 302, headers: { location: '/loop' }, location: '/loop', body: null };
+      },
+    }),
+    /重定向次数过多/
+  );
+  assert.equal(calls, 6, '允许 5 次重定向，第 6 次应拒绝');
+});
+
+test('URL 抓取单次请求受总时限约束', async (t) => {
+  const { requestOnce } = require(path.join(ROOT, 'src/fetch-html.js'));
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    const timer = setInterval(() => res.write('a'), 20);
+    res.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+        server.close(() => resolve());
+      })
+  );
+
+  let fallbackTimer;
+  const result = await Promise.race([
+    requestOnce(new URL(`http://example.test:${server.address().port}/`), '127.0.0.1', 100)
+      .then(() => 'resolved')
+      .catch((err) => 'rejected:' + err.message),
+    new Promise((resolve) => {
+      fallbackTimer = setTimeout(() => resolve('timeout'), 2000);
+    }),
+  ]);
+  clearTimeout(fallbackTimer);
+  assert.equal(result, 'rejected:获取远程页面超时');
 });
 
 test('重启后从 pastes/ 重建索引', async (t) => {
@@ -1035,6 +1338,68 @@ test('blob 引用计数：删除一个引用不删正文，最后一个引用才
   assert.equal(gone, true, '最后一个引用删除后应回收 blob');
 });
 
+test('启动时回收孤儿 blob，索引加载失败时不清理', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-orphan-'));
+  const orphanPath = path.join(dataDir, 'blobs', 'a'.repeat(64) + '.html');
+  await fs.mkdir(path.dirname(orphanPath), { recursive: true });
+  await fs.writeFile(orphanPath, 'orphan');
+
+  let child = null;
+  t.after(async () => {
+    if (child) await stopServer(child);
+    await fs.rm(dataDir, { recursive: true, force: true });
+  });
+
+  async function start() {
+    const port = await freePort();
+    const baseUrl = `http://127.0.0.1:${port}`;
+    child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        DATA_DIR: dataDir,
+        TRUST_PROXY: '0',
+        BLOB_GC_GRACE_MS: '0',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    await waitForHealth(baseUrl);
+  }
+
+  await start();
+  let gone = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      await fs.access(orphanPath);
+      await new Promise((r) => setTimeout(r, 100));
+    } catch {
+      gone = true;
+      break;
+    }
+  }
+  assert.equal(gone, true, '无引用的孤儿 blob 应在启动后回收');
+
+  await stopServer(child);
+  child = null;
+
+  const blockedOrphanPath = path.join(dataDir, 'blobs', 'b'.repeat(64) + '.html');
+  await fs.writeFile(blockedOrphanPath, 'orphan-while-index-broken');
+  await fs.writeFile(
+    path.join(dataDir, 'pastes', 'BROKEN.json'),
+    JSON.stringify({ code: 'BROKEN', hash: 'not-a-valid-hash' })
+  );
+
+  await start();
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(
+    await fs.readFile(blockedOrphanPath, 'utf8'),
+    'orphan-while-index-broken',
+    '索引加载失败时不应自动清理孤儿 blob'
+  );
+});
+
 test('账号安全：改密、退出所有设备、恢复码与注销', async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-account-'));
   const port = await freePort();
@@ -1173,4 +1538,128 @@ test('账号安全：改密、退出所有设备、恢复码与注销', async (t
     });
     assert.equal(again.json.success, true, again.text);
   });
+});
+
+test('旧用户快照不能生成恢复码、注销账号或继续改密', async (t) => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'html-renderer-snapshot-'));
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+
+  const script = `
+    const fs = require('node:fs/promises');
+    const path = require('node:path');
+    const config = require('./src/config');
+    const store = require('./src/store');
+    const auth = require('./src/auth');
+    (async () => {
+      await fs.mkdir(config.PASTE_DIR, { recursive: true });
+      await fs.mkdir(config.BLOB_DIR, { recursive: true });
+      await fs.mkdir(config.USER_DIR, { recursive: true });
+      await fs.mkdir(config.USER_PASTE_DIR, { recursive: true });
+      await auth.loadSecret();
+      const user = await auth.createUser('race_' + Date.now().toString(36), 'old-pass-123');
+      const stale = { ...user };
+      await auth.changePassword(user.id, 'old-pass-123', 'new-pass-123');
+
+      let recoveryRejected = false;
+      try {
+        await auth.createRecoveryCodes(stale);
+      } catch (e) {
+        recoveryRejected = /账号状态已变化/.test(e.message);
+      }
+
+      let deleteRejected = false;
+      try {
+        await auth.assertUserFresh(stale);
+      } catch (e) {
+        deleteRejected = /账号状态已变化/.test(e.message);
+      }
+
+      const fresh = await store.readUserById(user.id);
+      const codes = await auth.createRecoveryCodes(fresh);
+
+      const user2 = await auth.createUser('race2_' + Date.now().toString(36), 'old-pass-123');
+      const originalWithLock = store.withLock;
+      let bumped = false;
+      store.withLock = function (fn) {
+        if (bumped) return originalWithLock(fn);
+        bumped = true;
+        return originalWithLock(async () => {
+          const file = path.join(config.USER_DIR, user2.id + '.json');
+          const record = JSON.parse(await fs.readFile(file, 'utf8'));
+          record.sessionEpoch = Number(record.sessionEpoch || 0) + 1;
+          await fs.writeFile(file, JSON.stringify(record));
+          return fn();
+        });
+      };
+      let changeRejected = false;
+      try {
+        await auth.changePassword(user2.id, 'old-pass-123', 'new-pass-123');
+      } catch (e) {
+        changeRejected = /账号状态已变化/.test(e.message);
+      }
+      store.withLock = originalWithLock;
+      const after = await store.readUserById(user2.id);
+      const oldStillWorks = await auth.verifyUserPassword(after, 'old-pass-123');
+      const newRejected = !(await auth.verifyUserPassword(after, 'new-pass-123'));
+      console.log(JSON.stringify({
+        recoveryRejected,
+        deleteRejected,
+        codes: codes.length,
+        changeRejected,
+        oldStillWorks,
+        newRejected,
+      }));
+    })().catch((e) => {
+      console.error(e);
+      process.exit(1);
+    });
+  `;
+
+  const result = spawnSync(process.execPath, ['-e', script], {
+    cwd: ROOT,
+    env: { ...process.env, DATA_DIR: dataDir, TRUST_PROXY: '0' },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.trim().split('\n');
+  const output = JSON.parse(lines[lines.length - 1]);
+  assert.equal(output.recoveryRejected, true);
+  assert.equal(output.deleteRejected, true);
+  assert.equal(output.codes, 10);
+  assert.equal(output.changeRejected, true);
+  assert.equal(output.oldStillWorks, true);
+  assert.equal(output.newRejected, true);
+});
+
+test('异步路由异常会被兜底捕获，服务保持可用', async (t) => {
+  process.env.TRUST_PROXY = '0';
+  const handlers = require('../src/handlers');
+  const { createServer } = require('../src/app');
+  const originalHandleMe = handlers.handleMe;
+  const originalError = console.error;
+  handlers.handleMe = async () => {
+    throw new Error('simulated async handler failure');
+  };
+  console.error = () => {};
+
+  const server = createServer();
+  t.after(() => {
+    handlers.handleMe = originalHandleMe;
+    console.error = originalError;
+    if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+    return new Promise((resolve) => server.close(() => resolve()));
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const failed = await fetch(baseUrl + '/api/me');
+  assert.equal(failed.status, 500);
+
+  const health = await fetch(baseUrl + '/healthz');
+  assert.equal(health.status, 200);
+  assert.equal(await health.text(), 'ok');
 });

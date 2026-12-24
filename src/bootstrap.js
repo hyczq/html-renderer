@@ -65,6 +65,10 @@ async function init() {
   store.startExpirySweeper();
   const removed = await store.sweepExpired();
   if (removed) console.log(`[store] removed ${removed} expired paste(s)`);
+  if (index.failed === 0) {
+    const scheduled = await store.scheduleOrphanBlobCleanup();
+    if (scheduled) console.log(`[store] scheduled ${scheduled} orphan blob(s) for cleanup`);
+  }
   await backfillNames();
 }
 

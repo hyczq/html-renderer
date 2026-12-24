@@ -7,6 +7,8 @@
 <meta name="theme-color" content="#07090f" media="(prefers-color-scheme: dark)">
 <meta name="preview-origin" content="{{PREVIEW_ORIGIN}}">
 <meta name="default-expiry" content="{{DEFAULT_EXPIRY}}">
+<meta name="max-paste-bytes" content="{{MAX_BYTES}}">
+<meta name="max-paste-label" content="{{MAX_BYTES_LABEL}}">
 <title>{{BRAND}}</title>
 <link rel="stylesheet" href="/theme.css">
 <script src="/theme.js"></script>
@@ -155,17 +157,17 @@
       <div class="field">
         <label for="codeInput">直接粘贴 HTML 代码</label>
         <textarea class="input" id="codeInput" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="&lt;!DOCTYPE html&gt;&#10;&lt;html&gt;&#10;&lt;head&gt;&lt;title&gt;我的页面&lt;/title&gt;&lt;/head&gt;&#10;&lt;body&gt;&lt;h1&gt;Hello World&lt;/h1&gt;&lt;/body&gt;&#10;&lt;/html&gt;"></textarea>
-        <p class="hint field-hint">最大 2MB；页面会在隔离的预览域中打开。</p>
+        <p class="hint field-hint">最大 {{MAX_BYTES_LABEL}}；页面会在隔离的预览域中打开。</p>
       </div>
     </div>
 
     <div class="pn" id="p-upload" role="tabpanel">
       <div class="field">
-        <label>上传 HTML 文件（最大 2MB）</label>
+        <label>上传 HTML 文件（最大 {{MAX_BYTES_LABEL}}）</label>
         <div class="dropzone" id="dz" role="button" tabindex="0" aria-label="选择 HTML 文件">
           <div class="di"><span class="ico ico-upload" aria-hidden="true"></span></div>
           <div class="dt">拖拽文件到这里，或点击选择</div>
-          <div class="dh">支持 .html / .htm · 最大 2MB</div>
+          <div class="dh">支持 .html / .htm · 最大 {{MAX_BYTES_LABEL}}</div>
           <input type="file" id="fi" accept=".html,.htm" style="display:none">
         </div>
         <div class="file-name" id="fn" role="status" aria-live="polite"></div>
@@ -229,6 +231,8 @@
 <script>
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
+var maxBytesLabel=(document.querySelector('meta[name="max-paste-label"]')||{}).content||"2MB";
 function copyButtonFeedback(btn){
   if(!btn)return;
   if(btn._copyTimer)clearTimeout(btn._copyTimer);
@@ -510,7 +514,7 @@ dz.addEventListener("drop",function(e){e.preventDefault();dz.classList.remove("d
 fi.addEventListener("change",function(e){if(e.target.files.length>0)hf(e.target.files[0])});
 function hf(f){
   if(!f.name.endsWith(".html")&&!f.name.endsWith(".htm")){sr(document.getElementById("genResult"),"仅支持 .html / .htm 文件",true);return}
-  if(f.size>2*1024*1024){sr(document.getElementById("genResult"),"文件过大，最大 2MB（当前 "+(f.size/1024/1024).toFixed(2)+"MB）",true);return}
+  if(f.size>maxBytes){sr(document.getElementById("genResult"),"文件过大，最大 "+maxBytesLabel+"（当前 "+(f.size/1024/1024).toFixed(2)+"MB）",true);return}
   window.__selectedFile=f;fnn.innerHTML='<span class="ico ico-file" aria-hidden="true"></span>'+esc(f.name)+" ("+(f.size/1024).toFixed(1)+" KB)";
   document.getElementById("genResult").classList.remove("show");
 }

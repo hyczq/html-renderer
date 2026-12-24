@@ -218,7 +218,9 @@ async function loadIndex() {
         throw new Error('invalid paste record');
       }
       if (paste.code + '.json' !== file) throw new Error('code/file mismatch');
-      if (typeof paste.hash !== 'string' && typeof paste.html !== 'string') {
+      if (typeof paste.hash === 'string') {
+        if (!/^[a-f0-9]{64}$/.test(paste.hash)) throw new Error('invalid hash');
+      } else if (typeof paste.html !== 'string') {
         throw new Error('missing hash');
       }
       indexPaste(paste);
@@ -498,6 +500,23 @@ async function listOrphanBlobs() {
     .filter((file) => !state.blobRefs.has(file.slice(0, -5)));
 }
 
+/**
+ * 启动时把没有 paste 引用的 blob 加入延迟回收队列。
+ * 调用方必须确认索引没有加载失败，否则无法判断孤儿 blob 是否仍被损坏记录引用。
+ */
+async function scheduleOrphanBlobCleanup() {
+  const orphans = await listOrphanBlobs();
+  const due = Date.now() + BLOB_GC_GRACE_MS;
+  let scheduled = 0;
+  for (const file of orphans) {
+    const hash = file.slice(0, -5);
+    if (pendingBlobDeletes.has(hash)) continue;
+    pendingBlobDeletes.set(hash, due);
+    scheduled++;
+  }
+  return scheduled;
+}
+
 function userFile(userId) {
   return path.join(config.USER_DIR, userId + '.json');
 }
@@ -570,6 +589,7 @@ module.exports = {
   uniqueCode,
   sweepBlobs,
   listOrphanBlobs,
+  scheduleOrphanBlobCleanup,
   readUserById,
   writeUser,
   deleteUserFile,
