@@ -58,7 +58,7 @@
   .code-area{min-height:46vh;min-height:46dvh;font-size:16px;line-height:1.5;padding:12px}
   .bar{gap:10px}
   .bar-actions{width:100%}
-  .bar-actions .btn{flex:1 1 0;min-height:46px;padding:12px 10px;font-size:14px}
+  .bar-actions .btn{flex:1 1 calc(50% - 5px);min-height:46px;padding:12px 10px;font-size:14px}
   .bar-meta{width:100%;justify-content:space-between;margin-left:0;font-size:11px}
   .ls-controls .btn{flex:1 1 100%;min-height:44px}
   .pw-input-wrap{flex:1 1 100%}
@@ -137,6 +137,8 @@
       <div class="bar-actions">
         <button class="btn btn-primary" id="svb" type="button" disabled><span class="ico ico-check" aria-hidden="true"></span>保存修改</button>
         <a class="btn btn-ghost" href="{{PREVIEW_ORIGIN}}/p/{{CODE}}" target="_blank" rel="noopener"><span class="ico ico-external" aria-hidden="true"></span>预览</a>
+        <button class="btn btn-ghost" id="copyHtml" type="button" disabled><span class="ico ico-copy" aria-hidden="true"></span>复制 HTML</button>
+        <button class="btn btn-ghost" id="downloadHtml" type="button" disabled><span class="ico ico-download" aria-hidden="true"></span>下载 HTML</button>
       </div>
       <div class="bar-meta">
         <span class="save-state" id="saveState">加载中...</span>
@@ -155,6 +157,8 @@ if(!key&&location.hash){key=new URLSearchParams(location.hash.slice(1)).get("key
 var ta=document.getElementById("ta");
 var nm=document.getElementById("nm");
 var svb=document.getElementById("svb");
+var copyBtn=document.getElementById("copyHtml");
+var downloadBtn=document.getElementById("downloadHtml");
 var sizeEl=document.getElementById("size");
 var sizeBar=document.getElementById("sizeBar");
 var saveState=document.getElementById("saveState");
@@ -178,6 +182,8 @@ function updateSize(){
   sizeEl.className="size"+(n>maxBytes?" danger":n>warnBytes?" warn":"");
 }
 function updateSaveState(){
+  copyBtn.disabled=!loaded;
+  downloadBtn.disabled=!loaded;
   if(saving){svb.disabled=true;svb.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>保存中...';saveState.textContent="保存中...";saveState.className="save-state dirty";return}
   svb.innerHTML=svbDefault;
   if(failed){svb.disabled=true;saveState.textContent="加载失败";saveState.className="save-state danger";return}
@@ -236,6 +242,21 @@ window.addEventListener("beforeunload",function(e){
 function copySecret(text){
   HR.copy(text).then(function(){sts("已复制","success")}).catch(function(){sts("复制失败，请手动选择","error")});
 }
+copyBtn.addEventListener("click",function(){
+  if(!loaded)return;
+  HR.copy(ta.value).then(function(){sts("已复制 HTML","success")}).catch(function(){sts("复制失败，请手动选择","error")});
+});
+downloadBtn.addEventListener("click",function(){
+  if(!loaded)return;
+  var name=(nm.value||code||"page").replace(/[\u0000-\u001f\\/:*?"<>|]+/g,"_").replace(/\s+/g," ").trim().slice(0,60)||code;
+  var blob=new Blob([ta.value],{type:"text/html;charset=utf-8"});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;a.download=name+".html";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},1000);
+  sts("已开始下载 HTML","success");
+});
 fetch("/api/get?code="+encodeURIComponent(code),{headers:{"X-Edit-Key":key}}).then(function(r){return r.json()}).then(function(d){
   if(d.success){
     ta.value=d.html;nm.value=d.name||"";

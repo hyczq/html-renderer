@@ -23,6 +23,9 @@
 .pn.active{display:block;animation:panelIn .2s var(--ease)}
 @keyframes panelIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .field-hint{margin-top:7px}
+.template-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}
+.template-label{color:var(--txt3);font-size:11.5px;font-weight:650}
+.template-row .chip{padding:5px 10px;font-size:11.5px}
 .dropzone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:164px;padding:24px 16px;border:1.5px dashed var(--bd-strong);border-radius:var(--r-md);background:var(--in);color:var(--txt2);text-align:center;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),transform .2s var(--ease)}
 .dropzone:hover,.dropzone:focus-visible,.dropzone.dragging{border-color:var(--ac);background:var(--cardh);outline:none;transform:translateY(-1px)}
 .dropzone .di{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border:1px solid var(--info-bd);border-radius:14px;background:var(--info-bg);color:var(--ac);font-size:24px;line-height:1}
@@ -153,6 +156,12 @@
         <label for="codeInput">直接粘贴 HTML 代码</label>
         <textarea class="input" id="codeInput" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="&lt;!DOCTYPE html&gt;&#10;&lt;html&gt;&#10;&lt;head&gt;&lt;title&gt;我的页面&lt;/title&gt;&lt;/head&gt;&#10;&lt;body&gt;&lt;h1&gt;Hello World&lt;/h1&gt;&lt;/body&gt;&#10;&lt;/html&gt;"></textarea>
         <p class="hint field-hint">最大 {{MAX_BYTES_LABEL}}；页面会在隔离的预览域中打开。</p>
+        <div class="template-row" role="group" aria-label="示例模板">
+          <span class="template-label">示例模板</span>
+          <button class="chip" type="button" data-template="blank">空白页</button>
+          <button class="chip" type="button" data-template="profile">个人主页</button>
+          <button class="chip" type="button" data-template="landing">产品落地页</button>
+        </div>
       </div>
     </div>
 
@@ -242,6 +251,11 @@ var pendingPayload=null, genBusy=false, lastFocus=null;
 var tabs=Array.prototype.slice.call(document.querySelectorAll(".tb"));
 var pns={url:document.getElementById("p-url"),code:document.getElementById("p-code"),upload:document.getElementById("p-upload")};
 var curTab="url";
+var TEMPLATES={
+  blank:'<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>空白页面</title>\n</head>\n<body>\n<h1>Hello World</h1>\n</body>\n</html>',
+  profile:'<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>个人主页</title>\n<style>\nbody{margin:0;font-family:system-ui,sans-serif;background:#f4f6fb;color:#0f172a}\nmain{max-width:640px;margin:48px auto;padding:0 20px}\n.card{background:#fff;border-radius:20px;padding:28px;box-shadow:0 18px 50px -18px rgba(15,23,42,.25)}\nh1{margin:0 0 8px;font-size:28px}\np{color:#475569;line-height:1.8}\na{color:#2563eb}\n</style>\n</head>\n<body>\n<main><div class="card"><h1>你好，我是…</h1><p>这里可以放个人简介、项目链接和联系方式。</p><a href="#">我的项目 →</a></div></main>\n</body>\n</html>',
+  landing:'<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>产品落地页</title>\n<style>\nbody{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc}\nmain{max-width:720px;margin:0 auto;padding:80px 24px;text-align:center}\nh1{font-size:40px;line-height:1.2;margin:0 0 16px}\np{color:#cbd5e1;font-size:18px;line-height:1.8}\n.btn{display:inline-block;margin-top:20px;padding:12px 24px;border-radius:999px;background:#3b82f6;color:#fff;text-decoration:none;font-weight:700}\n</style>\n</head>\n<body>\n<main><h1>把想法变成可分享的页面</h1><p>介绍你的产品价值，用一个清晰的行动按钮引导访问者。</p><a class="btn" href="#">立即体验</a></main>\n</body>\n</html>'
+};
 function activateTab(tab, focus){
   tabs.forEach(function(t){
     var on=t===tab;
@@ -267,6 +281,21 @@ tabs.forEach(function(tab,i){
     if(e.key==="Home")next=0;
     if(e.key==="End")next=tabs.length-1;
     activateTab(tabs[next],true);
+  });
+});
+Array.prototype.slice.call(document.querySelectorAll("[data-template]")).forEach(function(btn){
+  btn.addEventListener("click",function(){
+    var html=TEMPLATES[btn.getAttribute("data-template")];
+    if(!html)return;
+    var codeInput=document.getElementById("codeInput");
+    if(codeInput.value.trim()&&codeInput.value!==html&&!window.confirm("将用示例模板覆盖当前代码，继续？"))return;
+    codeInput.value=html;
+    HR.setInvalid(codeInput,false);
+    var codeTab=tabs.filter(function(t){return t.getAttribute("data-tab")==="code"})[0];
+    if(codeTab)activateTab(codeTab,false);
+    codeInput.focus();
+    try{codeInput.setSelectionRange(0,0);codeInput.scrollTop=0}catch(e){}
+    HR.toast("已填入示例模板，可继续修改","info");
   });
 });
 function pad(n){return n<10?"0"+n:""+n}

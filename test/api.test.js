@@ -180,6 +180,9 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(home.text, /id="genConfirm"/);
     assert.equal((home.text.match(/id="expiryChips"/g) || []).length, 1);
     assert.match(home.text, /生成后仍可随时调整/);
+    assert.match(home.text, /示例模板/);
+    assert.match(home.text, /data-template="blank"/);
+    assert.match(home.text, /window\.confirm/);
 
     for (const page of ['/login', '/my', '/settings', '/recover']) {
       const res = await client.get(page);
@@ -228,6 +231,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(editPage.text, /id="expiryChips"/);
     assert.match(editPage.text, /id="expirySave"/);
     assert.match(editPage.text, /api\/link\/expiry/);
+    assert.match(editPage.text, /id="copyHtml"/);
+    assert.match(editPage.text, /id="downloadHtml"/);
     assert.equal(editPage.text.includes('有效期在生成时确定，不能修改'), false);
     const themeCss = await client.get('/theme.css');
     assert.equal(themeCss.status, 200);
