@@ -60,6 +60,7 @@ function publicPasteMeta(paste) {
     consumedAt: paste.consumedAt || null,
     views: Number(paste.views || 0),
     passwordProtected: !!paste.passwordHash,
+    starred: !!paste.starred,
   };
 }
 
@@ -77,17 +78,19 @@ function pasteStats(pastes) {
   let expiring = 0;
   let passwordProtected = 0;
   let singleUse = 0;
+  let starred = 0;
   const now = Date.now();
   for (const paste of pastes) {
     if (expiringSoon(paste, now)) expiring++;
     if (paste.passwordHash || paste.passwordProtected) passwordProtected++;
     if (paste.singleUse) singleUse++;
+    if (paste.starred) starred++;
     const key = paste.hash || 'code:' + paste.code;
     if (seenHashes.has(key)) continue;
     seenHashes.add(key);
     totalBytes += Number(paste.size || 0);
   }
-  return { count: pastes.length, bytes: totalBytes, expiring, passwordProtected, singleUse };
+  return { count: pastes.length, bytes: totalBytes, expiring, passwordProtected, singleUse, starred };
 }
 
 /**
@@ -322,7 +325,7 @@ async function handleMy(req, res, url, user) {
   }
   const rawStatus = String(url.searchParams.get('status') || '').trim().toLowerCase();
   const status = rawStatus || 'all';
-  if (!['all', 'expiring', 'password', 'permanent', 'once'].includes(status)) {
+  if (!['all', 'expiring', 'password', 'permanent', 'once', 'starred'].includes(status)) {
     return sendJson(res, { success: false, error: '状态筛选无效' });
   }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
@@ -350,6 +353,7 @@ async function handleMy(req, res, url, user) {
       if (status === 'password' && !item.passwordProtected) return false;
       if (status === 'permanent' && item.expiresAt) return false;
       if (status === 'once' && !item.singleUse) return false;
+      if (status === 'starred' && !item.starred) return false;
     }
     if (!q) return true;
     return (
@@ -860,6 +864,41 @@ async function handleLinkExpiry(req, res, user) {
   }
 }
 
+/** 收藏/取消收藏：仅登录所有者可操作，收藏状态属于账号列表。 */
+async function handleStar(req, res, user) {
+  if (!user) return sendJson(res, { success: false, error: '未登录', needLogin: true });
+  if (rateLimited(req, 'star', 600, 60 * 60 * 1000)) {
+    return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return sendBodyError(res, req, e);
+  }
+  const code = String(body.code || '');
+  if (!CODE_RE.test(code)) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+  if (typeof body.starred !== 'boolean') {
+    return sendJson(res, { success: false, error: '收藏状态无效' });
+  }
+  const paste = await store.readPaste(code);
+  if (!paste) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+  if (paste.userId !== user.id) return sendJson(res, { success: false, error: '无权收藏该页面' });
+
+  try {
+    const outcome = await store.withLock(async () => {
+      const fresh = store.getPaste(code);
+      if (!store.isAvailable(fresh) || fresh.userId !== user.id) return null;
+      return store.updatePasteLocked(code, { starred: body.starred });
+    });
+    if (!outcome) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+    return sendJson(res, { success: true, code, starred: !!outcome.starred });
+  } catch (e) {
+    console.error('[star] failed', e);
+    return sendJson(res, { success: false, error: '操作失败，请重试' });
+  }
+}
+
 module.exports = {
   handleRegister,
   handleLogin,
@@ -878,4 +917,5 @@ module.exports = {
   handleRename,
   handleLinkPassword,
   handleLinkExpiry,
+  handleStar,
 };

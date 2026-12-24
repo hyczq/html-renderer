@@ -366,6 +366,7 @@ async function createPasteLocked(input) {
     expiry: input.expiry || 'never',
     expiresAt: input.expiresAt || null,
     singleUse: !!input.singleUse,
+    starred: !!input.starred,
     views: 0,
     passwordHash: input.passwordHash || null,
     passwordSalt: input.passwordSalt || null,

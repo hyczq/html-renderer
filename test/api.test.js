@@ -215,6 +215,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="sort"/);
     assert.match(myPage.text, /id="status"/);
     assert.match(myPage.text, /3 天内到期/);
+    assert.match(myPage.text, /value="starred"/);
+    assert.match(myPage.text, /star-btn/);
     assert.match(myPage.text, /id="expiryModal"/);
     assert.match(myPage.text, /id="expiryChips"/);
     assert.match(myPage.text, /id="batchToggle"/);
@@ -1041,6 +1043,79 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const invalidStatus = await statusClient.json('/api/my?status=deleted');
     assert.equal(invalidStatus.json.success, false);
     assert.match(invalidStatus.json.error, /状态筛选无效/);
+  });
+
+  await t.test('我的页面支持收藏与收藏筛选', async () => {
+    const username = 'star_' + Date.now().toString(36);
+    const starClient = createClient(baseUrl);
+    const reg = await starClient.post('/api/register', {
+      username,
+      password: 'test-pass-123',
+    });
+    assert.equal(reg.json.success, true, reg.text);
+
+    const page =
+      '<html><head><title>收藏测试</title></head><body>favorite</body></html>';
+    const gen = await starClient.post('/generate', {
+      type: 'code',
+      code: page,
+      expiry: '7d',
+    });
+    assert.equal(gen.json.success, true, gen.text);
+    const code = gen.json.code;
+
+    const unauth = await anon.post('/api/star', { code, starred: true });
+    assert.equal(unauth.json.success, false);
+    assert.equal(unauth.json.needLogin, true);
+
+    const invalid = await starClient.post('/api/star', { code, starred: 'yes' });
+    assert.equal(invalid.json.success, false);
+    assert.match(invalid.json.error, /收藏状态无效/);
+
+    const other = createClient(baseUrl);
+    const otherReg = await other.post('/api/register', {
+      username: 'star_other_' + Date.now().toString(36),
+      password: 'test-pass-123',
+    });
+    assert.equal(otherReg.json.success, true, otherReg.text);
+    const forbidden = await other.post('/api/star', { code, starred: true });
+    assert.equal(forbidden.json.success, false);
+    assert.match(forbidden.json.error, /无权收藏/);
+
+    const starred = await starClient.post('/api/star', { code, starred: true });
+    assert.equal(starred.json.success, true, starred.text);
+    assert.equal(starred.json.starred, true);
+
+    const my = await starClient.json('/api/my?limit=50');
+    assert.equal(my.json.success, true, my.text);
+    assert.equal(my.json.items[0].starred, true);
+    assert.equal(my.json.stats.starred, 1);
+
+    const filtered = await starClient.json('/api/my?status=starred');
+    assert.equal(filtered.json.matched, 1);
+    assert.equal(filtered.json.items[0].code, code);
+
+    const unstarred = await starClient.post('/api/star', { code, starred: false });
+    assert.equal(unstarred.json.success, true, unstarred.text);
+    assert.equal(unstarred.json.starred, false);
+    const after = await starClient.json('/api/my?status=starred');
+    assert.equal(after.json.matched, 0);
+    assert.equal(after.json.stats.starred, 0);
+
+    const oncePage =
+      '<html><head><title>收藏单次</title></head><body>once star</body></html>';
+    const once = await starClient.post('/generate', {
+      type: 'code',
+      code: oncePage,
+      expiry: 'once',
+    });
+    assert.equal(once.json.success, true, once.text);
+    assert.equal((await starClient.get('/p/' + once.json.code)).status, 200);
+    const gone = await starClient.post('/api/star', {
+      code: once.json.code,
+      starred: true,
+    });
+    assert.equal(gone.json.success, false, '已消费的单次链接不可收藏');
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {

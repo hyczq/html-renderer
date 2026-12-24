@@ -14,7 +14,7 @@
 .my-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:2px 2px 18px;animation:rise .45s var(--ease) both}
 .my-hero h1{margin-top:10px;font-size:28px;font-weight:800;letter-spacing:-.45px;line-height:1.2}
 .my-hero p{margin-top:7px;color:var(--txt3);font-size:13px;line-height:1.65}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
 .stat{display:flex;align-items:center;gap:13px;padding:16px 18px;border:1px solid var(--bd);border-radius:var(--r-lg);background:var(--card);box-shadow:var(--sh-sm);-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);animation:rise .45s var(--ease) both}
 .stat-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:none;border:1px solid var(--info-bd);border-radius:13px;background:var(--info-bg);color:var(--ac);font-size:19px}
 .stat .v{font-size:22px;font-weight:800;letter-spacing:-.45px;line-height:1.2;background:var(--gr);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
@@ -52,6 +52,10 @@
 .ib{display:flex;gap:7px;margin-top:13px;flex-wrap:wrap}
 .ib .act{min-height:36px;padding:7px 11px;border-radius:10px;font-size:12px;font-weight:600}
 .badge-lock{background:var(--warn-bg);color:var(--warn-text)}
+.star-btn{display:inline-flex;flex:none;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid var(--bd);border-radius:9px;background:var(--card);color:var(--txt3);line-height:1;cursor:pointer;transition:border-color .2s var(--ease),background .2s var(--ease),color .2s var(--ease),transform .18s var(--ease)}
+.star-btn:hover{border-color:var(--warn-bd);background:var(--warn-bg);color:var(--warn-text);transform:translateY(-1px)}
+.star-btn[aria-pressed="true"]{border-color:var(--warn-bd);background:var(--warn-bg);color:var(--warn-text)}
+.star-btn .ico{width:15px;height:15px}
 .pw-wrap{position:relative;margin-top:12px}
 .pw-wrap .input{padding-right:46px}
 .eye-btn{position:absolute;top:50%;right:4px;display:flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border:none;border-radius:10px;background:transparent;color:var(--txt3);font-size:16px;line-height:1;cursor:pointer;transform:translateY(-50%)}
@@ -83,7 +87,6 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .my-hero h1{font-size:23px}
   .my-hero p{font-size:12px}
   .stats{gap:8px;margin-bottom:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-  .stat:last-child{grid-column:1/-1}
   .stat{padding:12px 13px;border-radius:var(--r-md);gap:10px}
   .stat-icon{width:36px;height:36px;border-radius:11px;font-size:16px}
   .stat .v{font-size:19px}
@@ -103,6 +106,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .item-top{flex-direction:column;gap:8px}
   .item-main{width:100%}
   .badges{justify-content:flex-start}
+  .star-btn{width:36px;height:36px}
   .ib{gap:6px;margin-top:11px}
   .ib .act{min-height:38px;padding:8px 11px;font-size:11.5px}
   .more{min-height:44px}
@@ -115,7 +119,6 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
   .stats{grid-template-columns:1fr}
-  .stat:last-child{grid-column:auto}
   .ib .act{flex:1 1 calc(50% - 3px)}
 }
 @media(prefers-reduced-motion:reduce){
@@ -156,6 +159,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
     <div class="stat"><div class="skeleton" style="width:42px;height:42px;border-radius:13px"></div><div style="flex:1"><div class="skeleton" style="width:42%;height:22px;margin-bottom:7px"></div><div class="skeleton" style="width:64%;height:10px"></div></div></div>
     <div class="stat"><div class="skeleton" style="width:42px;height:42px;border-radius:13px"></div><div style="flex:1"><div class="skeleton" style="width:52%;height:22px;margin-bottom:7px"></div><div class="skeleton" style="width:72%;height:10px"></div></div></div>
     <div class="stat"><div class="skeleton" style="width:42px;height:42px;border-radius:13px"></div><div style="flex:1"><div class="skeleton" style="width:46%;height:22px;margin-bottom:7px"></div><div class="skeleton" style="width:68%;height:10px"></div></div></div>
+    <div class="stat"><div class="skeleton" style="width:42px;height:42px;border-radius:13px"></div><div style="flex:1"><div class="skeleton" style="width:40%;height:22px;margin-bottom:7px"></div><div class="skeleton" style="width:60%;height:10px"></div></div></div>
   </div>
 
   <section class="card list-card">
@@ -186,6 +190,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
         <option value="password">已加密</option>
         <option value="permanent">永久</option>
         <option value="once">单次</option>
+        <option value="starred">已收藏</option>
       </select>
     </div>
     <div class="list" id="list"><div class="loading">加载中...</div></div>
@@ -272,7 +277,7 @@ function previewBase(){var m=document.querySelector('meta[name="preview-origin"]
 var sortEl=document.getElementById("sort");
 var statusEl=document.getElementById("status");
 var BATCH_LIMIT=200;
-var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false;
+var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false;
 var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
@@ -329,6 +334,29 @@ function copyFeedback(btn){
 function copyText(txt,btn){
   HR.copy(txt).then(function(){copyFeedback(btn)}).catch(function(){toast("复制失败，请手动选择复制","error")});
 }
+function toggleStar(x,btn){
+  if(!x||!btn||btn.disabled)return;
+  var was=!!x.starred;
+  btn.disabled=true;
+  fetch("/api/star",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:x.code,starred:!was})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){toast(d.error||"操作失败","error");return}
+      x.starred=!!d.starred;
+      if(was!==x.starred)stats.starred=Math.max(0,Number(stats.starred||0)+(x.starred?1:-1));
+      if(curStatus==="starred"&&!x.starred){
+        toast("已取消收藏","success");load(true);
+        setTimeout(function(){var q=document.getElementById("q");if(q)q.focus()},50);
+        return;
+      }
+      btn.setAttribute("aria-pressed",x.starred?"true":"false");
+      btn.setAttribute("aria-label",x.starred?"取消收藏":"收藏页面");
+      btn.title=x.starred?"取消收藏":"收藏页面";
+      loadStats();
+      toast(x.starred?"已收藏":"已取消收藏","success");
+    }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){
+      btn.disabled=false;
+    });
+}
 function iconBadge(text,icon,extra){
   var b=document.createElement("span");
   b.className="badge"+(extra?" "+extra:"");
@@ -341,7 +369,8 @@ function loadStats(){
   document.getElementById("stats").innerHTML=
     '<div class="stat"><span class="stat-icon"><span class="ico ico-file" aria-hidden="true"></span></span><div><div class="v">'+stats.count+'</div><div class="k">生成的页面</div></div></div>'+
     '<div class="stat"><span class="stat-icon"><span class="ico ico-database" aria-hidden="true"></span></span><div><div class="v">'+fmtSize(stats.bytes)+'</div><div class="k">占用空间（去重后）</div></div></div>'+
-    '<div class="stat"><span class="stat-icon"><span class="ico ico-clock" aria-hidden="true"></span></span><div><div class="v">'+Number(stats.expiring||0)+'</div><div class="k">3 天内到期</div></div></div>';
+    '<div class="stat"><span class="stat-icon"><span class="ico ico-clock" aria-hidden="true"></span></span><div><div class="v">'+Number(stats.expiring||0)+'</div><div class="k">3 天内到期</div></div></div>'+
+    '<div class="stat"><span class="stat-icon"><span class="ico ico-star" aria-hidden="true"></span></span><div><div class="v">'+Number(stats.starred||0)+'</div><div class="k">已收藏</div></div></div>';
 }
 function updateMore(){
   var b=document.getElementById("more");
@@ -419,6 +448,14 @@ function render(){
     if(x.passwordProtected)badges.appendChild(iconBadge("密码","lock","badge-lock"));
     if(x.singleUse)badges.appendChild(iconBadge("单次","clock"));
     if(isExpiringSoon(x))badges.appendChild(iconBadge("即将到期","clock","badge-warn"));
+    var star=document.createElement("button");
+    star.type="button";star.className="star-btn";
+    star.setAttribute("aria-pressed",x.starred?"true":"false");
+    star.setAttribute("aria-label",x.starred?"取消收藏":"收藏页面");
+    star.title=x.starred?"取消收藏":"收藏页面";
+    star.innerHTML='<span class="ico ico-star" aria-hidden="true"></span>';
+    star.onclick=function(){toggleStar(x,star)};
+    badges.appendChild(star);
     top.appendChild(main);top.appendChild(badges);
     var meta=document.createElement("div");meta.className="meta";
     var code=document.createElement("span");code.className="code";code.textContent=x.code;
@@ -714,7 +751,7 @@ function load(reset){
   fetch("/api/my?"+params).then(function(r){return r.json()}).then(function(m){
     if(seq!==loadSeq)return;
     if(!m.success){location.href="/login";return}
-    total=m.total||0;matched=(m.matched===undefined?total:m.matched)||0;stats=m.stats||{count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0};
+    total=m.total||0;matched=(m.matched===undefined?total:m.matched)||0;stats=m.stats||{count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0};
     all=reset?m.items||[]:all.concat(m.items||[]);
     loadStats();render();updateMore();
   }).catch(function(){
