@@ -377,6 +377,9 @@ async function handleRequest(req, res) {
       if (pathname === '/api/delete') {
         return handlers.handleDelete(req, res, await auth.currentUser(req));
       }
+      if (pathname === '/api/batch') {
+        return handlers.handleBatch(req, res, await auth.currentUser(req));
+      }
       if (pathname === '/api/rename') {
         return handlers.handleRename(req, res, await auth.currentUser(req));
       }

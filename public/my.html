@@ -29,12 +29,18 @@
 .refresh-btn .ico{transition:transform .3s var(--ease)}
 .refresh-btn.spinning .ico{animation:spin .8s linear infinite}
 .sort-select{flex:none;width:128px;height:44px;min-height:44px;padding:0 32px 0 12px;font-size:12.5px;border-radius:13px}
+.batch-toggle{flex:none}
+.batch-toggle[aria-pressed="true"]{border-color:var(--info-bd);background:var(--info-bg);color:var(--ac-text)}
 .count{flex:none;color:var(--txt3);font-size:11.5px;white-space:nowrap}
 .filters{margin-bottom:14px}
 .list{display:flex;flex-direction:column;gap:10px}
 .item{padding:16px;border:1px solid var(--bd);border-radius:16px;background:var(--card);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
 .item:hover{border-color:var(--bd-strong);box-shadow:var(--sh-sm);transform:translateY(-1px)}
+.item.selected{border-color:var(--info-bd);box-shadow:0 0 0 3px var(--ring);transform:none}
 .item-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.item-main{display:flex;flex:1;align-items:flex-start;gap:9px;min-width:0}
+.item-main.pickable{cursor:pointer}
+.pick{flex:none;width:24px;height:24px;margin-top:1px;accent-color:var(--ac);cursor:pointer}
 .pname{min-width:0;margin-bottom:2px;font-size:15.5px;font-weight:700;line-height:1.4;word-break:break-word}
 .pname.unnamed{color:var(--txt3);font-size:14px;font-weight:500}
 .badges{display:flex;flex:none;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
@@ -53,6 +59,13 @@
 .pw-actions{flex-wrap:wrap}
 .pw-actions .btn-danger{margin-right:auto}
 .expiry-chips{flex:none;margin-top:14px}
+.batch-bar{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:8px;width:min(720px,calc(100vw - 24px));padding:10px 12px;border:1px solid var(--bd-strong);border-radius:16px;background:var(--cardh);box-shadow:var(--sh);-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);transform:translateX(-50%);animation:batchIn .2s var(--ease)}
+@keyframes batchIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.batch-info{flex:1;min-width:0;color:var(--txt2);font-size:12.5px;font-weight:700}
+.batch-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.batch-actions .btn{min-height:34px;padding:7px 10px;font-size:12px}
+body.batch-open .page{padding-bottom:150px}
+body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 .more{display:none;width:100%;margin-top:12px}
 .list .empty{padding:44px 16px}
 .list .empty .btn{margin-top:12px}
@@ -78,22 +91,31 @@
   .search-wrap{flex:1 1 100%}
   .refresh-btn{width:42px;height:42px}
   .sort-select{flex:1 1 auto;width:auto;min-width:0;height:42px;min-height:42px}
+  .batch-toggle{width:42px;height:42px;padding:0;border-radius:13px}
   .count{margin-left:auto}
   .filters .fbtn{min-height:36px;padding:8px 4px}
   .item{padding:14px}
   .item-top{flex-direction:column;gap:8px}
+  .item-main{width:100%}
   .badges{justify-content:flex-start}
   .ib{gap:6px;margin-top:11px}
   .ib .act{min-height:38px;padding:8px 11px;font-size:11.5px}
   .more{min-height:44px}
+  .batch-bar{flex-wrap:wrap;width:calc(100vw - 20px);bottom:calc(10px + env(safe-area-inset-bottom));padding:10px}
+  .batch-info{flex:1 1 100%}
+  .batch-actions{width:100%}
+  .batch-actions .btn{flex:1 1 auto;min-height:44px}
+  body.batch-open .page{padding-bottom:210px}
+  body.batch-open .toast{bottom:calc(126px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
   .stats{grid-template-columns:1fr}
   .ib .act{flex:1 1 calc(50% - 3px)}
 }
 @media(prefers-reduced-motion:reduce){
-  .item,.item:hover,.stat,.my-hero{animation:none;transform:none}
+  .item,.item:hover,.stat,.my-hero,.batch-bar{animation:none;transform:none}
   .refresh-btn .ico{animation:none}
+  .batch-bar{transform:translateX(-50%)}
 }
 </style>
 </head>
@@ -120,7 +142,7 @@
     <div>
       <span class="eyebrow"><span class="ico ico-folder" aria-hidden="true"></span>页面管理</span>
       <h1 id="myTitle">我的页面</h1>
-      <p>管理已生成的链接，随时预览、编辑或调整访问权限。</p>
+      <p>管理已生成的链接，随时预览、编辑、调整有效期或批量清理。</p>
     </div>
   </section>
 
@@ -142,6 +164,7 @@
         <option value="name">按名称</option>
       </select>
       <button class="icon-btn refresh-btn" id="refresh" type="button" title="刷新列表" aria-label="刷新列表"><span class="ico ico-refresh" aria-hidden="true"></span></button>
+      <button class="btn btn-ghost btn-sm batch-toggle" id="batchToggle" type="button" aria-pressed="false" aria-label="进入批量模式" title="批量管理"><span class="ico ico-check-circle" aria-hidden="true"></span><span class="hide-sm">批量</span></button>
       <span class="count" id="count" aria-live="polite"></span>
     </div>
     <div class="seg filters" id="filters" role="tablist" aria-label="按类型筛选">
@@ -152,6 +175,16 @@
     <div class="list" id="list"><div class="loading">加载中...</div></div>
     <button class="btn btn-ghost more" id="more" type="button">加载更多</button>
   </section>
+</div>
+
+<div class="batch-bar" id="batchBar" role="region" aria-label="批量操作" hidden>
+  <span class="batch-info" id="batchInfo" aria-live="polite">请选择要处理的页面（最多 200 个）</span>
+  <div class="batch-actions">
+    <button class="btn btn-ghost btn-sm" id="batchAll" type="button">全选已加载</button>
+    <button class="btn btn-ghost btn-sm" id="batchExpiry" type="button" disabled><span class="ico ico-clock" aria-hidden="true"></span>调整有效期</button>
+    <button class="btn btn-danger btn-sm" id="batchDelete" type="button" disabled><span class="ico ico-trash" aria-hidden="true"></span>删除</button>
+    <button class="btn btn-primary btn-sm" id="batchDone" type="button">完成</button>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -172,7 +205,7 @@
     <div class="modal-icon" aria-hidden="true"><span class="ico ico-trash"></span></div>
     <div class="modal-title" id="dtitle">删除这个页面？</div>
     <p class="modal-desc" id="ddesc">确定要删除「<strong id="dname"></strong>」吗？</p>
-    <p class="modal-warning">删除后预览链接将立即失效，且无法恢复。</p>
+    <p class="modal-warning" id="dwarn">删除后预览链接将立即失效，且无法恢复。</p>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="dcancel" type="button">取消</button>
       <button class="btn btn-danger-solid" id="dconfirm" type="button">确认删除</button>
@@ -199,7 +232,7 @@
 
 <div class="modal" id="expiryModal" role="dialog" aria-modal="true" aria-labelledby="expiryTitle" aria-describedby="expiryDesc">
   <div class="modal-card">
-    <div class="modal-title" id="expiryTitle"><span class="ico ico-clock" aria-hidden="true"></span>链接有效期</div>
+    <div class="modal-title" id="expiryTitle"><span class="ico ico-clock" aria-hidden="true"></span><span id="expiryTitleText">链接有效期</span></div>
     <p class="modal-desc" id="expiryDesc"></p>
     <div class="chips expiry-chips" id="expiryChips" role="radiogroup" aria-label="选择链接有效期">
       <button class="chip" type="button" role="radio" aria-checked="false" data-expiry="once">单次</button>
@@ -221,7 +254,8 @@
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function previewBase(){var m=document.querySelector('meta[name="preview-origin"]');return (m&&m.content)?m.content:location.origin}
 var sortEl=document.getElementById("sort");
-var all=[], total=0, matched=0, stats={count:0,bytes:0}, curFilter="all", curSort=sortEl.value||"newest", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never";
+var BATCH_LIMIT=200;
+var all=[], total=0, matched=0, stats={count:0,bytes:0}, curFilter="all", curSort=sortEl.value||"newest", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false;
 var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
@@ -237,6 +271,36 @@ function expiryLabel(x){
 }
 function expiryTierLabel(key){
   return {once:"单次访问","1d":"1 天","7d":"7 天","30d":"30 天","1y":"1 年",never:"永久有效"}[key]||"7 天";
+}
+function isExpiringSoon(x){
+  if(x.singleUse||!x.expiresAt)return false;
+  var ts=Date.parse(x.expiresAt);
+  if(!isFinite(ts))return false;
+  var left=ts-Date.now();
+  return left>0&&left<=3*24*60*60*1000;
+}
+function batchAllPicked(){
+  if(!all.length)return false;
+  var target=all.length>BATCH_LIMIT?all.slice(0,BATCH_LIMIT):all;
+  return target.every(function(x){return batchSelected.has(x.code)});
+}
+function updateBatchUI(){
+  var bar=document.getElementById("batchBar"),toggle=document.getElementById("batchToggle");
+  if(!bar||!toggle)return;
+  toggle.disabled=loading||batchBusy||(!all.length&&!batchMode);
+  toggle.setAttribute("aria-pressed",batchMode?"true":"false");
+  toggle.setAttribute("aria-label",batchMode?"退出批量模式":"进入批量模式");
+  bar.hidden=!batchMode;
+  document.body.classList.toggle("batch-open",batchMode);
+  var n=batchSelected.size;
+  document.getElementById("batchInfo").textContent=n?("已选择 "+n+" / "+BATCH_LIMIT+" 个页面"):"请选择要处理的页面（最多 "+BATCH_LIMIT+" 个）";
+  var busy=batchBusy||loading;
+  document.getElementById("batchExpiry").disabled=busy||!n;
+  document.getElementById("batchDelete").disabled=busy||!n;
+  var allBtn=document.getElementById("batchAll");
+  allBtn.textContent=batchAllPicked()?"取消选择":(all.length>BATCH_LIMIT?"选择前 "+BATCH_LIMIT+" 个":"全选已加载");
+  allBtn.disabled=busy||!all.length;
+  document.getElementById("batchDone").disabled=batchBusy;
 }
 function copyFeedback(btn){
   if(!btn)return;
@@ -296,6 +360,7 @@ function render(){
   var countEl=document.getElementById("count");
   if(filtering)countEl.textContent="匹配 "+matched+" / 共 "+stats.count+" 条";
   else countEl.textContent="共 "+total+" 条"+(all.length<total?"（已加载 "+all.length+"）":"");
+  updateBatchUI();
   var list=document.getElementById("list");
   list.innerHTML="";
   if(!all.length){
@@ -310,14 +375,31 @@ function render(){
   }
   var frag=document.createDocumentFragment();
   all.forEach(function(x){
-    var el=document.createElement("article");el.className="item";
+    var picked=batchMode&&batchSelected.has(x.code);
+    var el=document.createElement("article");el.className="item"+(picked?" selected":"");
     var top=document.createElement("div");top.className="item-top";
-    var nmEl=document.createElement("div");nmEl.className="pname"+(x.name?"":" unnamed");nmEl.textContent=x.name||"未命名页面";
+    var main=document.createElement(batchMode?"label":"div");main.className="item-main"+(batchMode?" pickable":"");
+    if(batchMode){
+      var pick=document.createElement("input");pick.type="checkbox";pick.className="pick";pick.checked=picked;
+      pick.setAttribute("aria-label","选择 "+(x.name||x.code));
+      pick.addEventListener("change",function(){
+        if(this.checked&&batchSelected.size>=BATCH_LIMIT){
+          this.checked=false;toast("最多选择 "+BATCH_LIMIT+" 个页面","error");return;
+        }
+        if(this.checked)batchSelected.add(x.code);else batchSelected.delete(x.code);
+        el.classList.toggle("selected",this.checked);
+        updateBatchUI();
+      });
+      main.appendChild(pick);
+    }
+    var nmEl=document.createElement("span");nmEl.className="pname"+(x.name?"":" unnamed");nmEl.textContent=x.name||"未命名页面";
+    main.appendChild(nmEl);
     var badges=document.createElement("div");badges.className="badges";
     badges.appendChild(iconBadge(x.type==="url"?"URL":"代码",x.type==="url"?"globe":"code"));
     if(x.passwordProtected)badges.appendChild(iconBadge("密码","lock","badge-lock"));
     if(x.singleUse)badges.appendChild(iconBadge("单次","clock"));
-    top.appendChild(nmEl);top.appendChild(badges);
+    if(isExpiringSoon(x))badges.appendChild(iconBadge("即将到期","clock","badge-warn"));
+    top.appendChild(main);top.appendChild(badges);
     var meta=document.createElement("div");meta.className="meta";
     var code=document.createElement("span");code.className="code";code.textContent=x.code;
     meta.appendChild(code);
@@ -395,17 +477,21 @@ function setPassword(action){
     }).catch(function(){toast("网络错误，请重试","error");done()});
 }
 function setExpiryChip(expiry,focus){
-  expirySel=expiry;
+  expirySel=expiry||"";
+  var any=false;
   expiryChips.forEach(function(c){
-    var on=c.getAttribute("data-expiry")===expiry;
+    var on=c.getAttribute("data-expiry")===expirySel;
+    if(on)any=true;
     c.classList.toggle("active",on);
     c.setAttribute("aria-checked",on?"true":"false");
     c.tabIndex=on?0:-1;
     if(on&&focus)c.focus();
   });
+  if(!any&&expiryChips.length)expiryChips[0].tabIndex=0;
 }
 function openExpiry(x,btn){
-  expiryTarget=x;expiryTrigger=btn||null;expiryBusy=false;
+  expiryTarget=x;expiryTrigger=btn||null;expiryBusy=false;expiryBatch=false;
+  document.getElementById("expiryTitleText").textContent="链接有效期";
   document.getElementById("expiryDesc").textContent="当前档位："+expiryTierLabel(x.expiry||"never")+"（"+expiryLabel(x)+"）。保存后从当前时间重新计时；改为永久则不会自动过期。";
   setExpiryChip(x.expiry||"never",false);
   var save=document.getElementById("expirySave");save.disabled=false;save.textContent="保存有效期";
@@ -413,32 +499,63 @@ function openExpiry(x,btn){
   m.classList.add("show");document.body.style.overflow="hidden";
   setTimeout(function(){var a=document.querySelector("#expiryChips .chip.active");if(a)a.focus()},50);
 }
+function openBatchExpiry(btn){
+  if(!batchSelected.size||expiryBusy)return;
+  expiryBatch=true;expiryTarget=null;expiryTrigger=btn||null;expiryBusy=false;
+  var n=batchSelected.size;
+  var picked=all.filter(function(x){return batchSelected.has(x.code)});
+  var tiers={};
+  picked.forEach(function(x){tiers[x.expiry||"never"]=true});
+  var keys=Object.keys(tiers);
+  var initial=keys.length===1?keys[0]:"";
+  document.getElementById("expiryTitleText").textContent="批量调整有效期";
+  document.getElementById("expiryDesc").textContent=keys.length===1
+    ?"已选择 "+n+" 个页面，当前均为"+expiryTierLabel(keys[0])+"。保存后将统一设置为所选档位，并从当前时间重新计时；无效或已过期的页面会被跳过。"
+    :"已选择 "+n+" 个页面，但有效期档位不一致。请选择一个新档位统一设置；保存后将从当前时间重新计时，无效或已过期的页面会被跳过。";
+  setExpiryChip(initial,false);
+  var save=document.getElementById("expirySave");save.disabled=false;save.textContent="保存有效期";
+  var m=document.getElementById("expiryModal");
+  m.classList.add("show");document.body.style.overflow="hidden";
+  setTimeout(function(){var a=document.querySelector("#expiryChips .chip.active")||document.querySelector("#expiryChips .chip");if(a)a.focus()},50);
+}
 function closeExpiry(force){
   if(expiryBusy&&!force)return;
   document.getElementById("expiryModal").classList.remove("show");
   document.body.style.overflow="";
   expiryTarget=null;
+  expiryBatch=false;
   var trigger=expiryTrigger;expiryTrigger=null;
   if(trigger&&trigger.focus){try{trigger.focus()}catch(e){}}
 }
 function saveExpiry(){
-  if(!expiryTarget||expiryBusy)return;
+  if((!expiryTarget&&!expiryBatch)||expiryBusy)return;
+  var isBatch=expiryBatch;
+  if(isBatch&&!expirySel){toast("请选择有效期","error");return}
   var x=expiryTarget;
   var btn=document.getElementById("expirySave");
   expiryBusy=true;btn.disabled=true;btn.textContent="处理中...";
-  var ok=false;
-  fetch("/api/link/expiry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:x.code,expiry:expirySel})})
+  var ok=false,summary="";
+  var endpoint=isBatch?"/api/batch":"/api/link/expiry";
+  var payload=isBatch?{action:"expiry",codes:Array.from(batchSelected),expiry:expirySel}:{code:x.code,expiry:expirySel};
+  fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
     .then(function(r){return r.json()}).then(function(d){
       if(!d.success){toast(d.error||"操作失败","error");return}
-      x.expiry=d.expiry;x.expiresAt=d.expiresAt;x.singleUse=d.singleUse;
-      x.consumedAt=d.consumedAt;x.views=d.views;x.passwordProtected=d.passwordProtected;x.updatedAt=d.updatedAt;
+      if(isBatch){
+        summary="已更新 "+d.affected+" 个页面"+(d.skipped?"，跳过 "+d.skipped+" 个":"");
+      }else{
+        x.expiry=d.expiry;x.expiresAt=d.expiresAt;x.singleUse=d.singleUse;
+        x.consumedAt=d.consumedAt;x.views=d.views;x.passwordProtected=d.passwordProtected;x.updatedAt=d.updatedAt;
+      }
       ok=true;
     }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){
       expiryBusy=false;btn.disabled=false;btn.textContent="保存有效期";
       if(ok){
-        closeExpiry(true);toast("有效期已更新","success");
-        if(curSort==="expiring")load(true);else render();
+        closeExpiry(true);toast(isBatch?summary:"有效期已更新","success");
+        if(isBatch){batchSelected.clear();updateBatchUI();load(true)}
+        else if(curSort==="expiring")load(true);
+        else render();
       }
+      updateBatchUI();
     });
 }
 function openRename(x,btn){
@@ -472,10 +589,26 @@ function saveRename(){
     }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){btn.disabled=false;btn.textContent="保存"});
 }
 function openDelete(x,btn){
-  deleteTarget=x;deleteTrigger=btn||null;deleting=false;
+  deleteTarget=x;deleteTrigger=btn||null;deleting=false;deleteBatch=false;
   var yes=document.getElementById("dconfirm"),no=document.getElementById("dcancel");
   yes.disabled=false;no.disabled=false;yes.textContent="确认删除";
+  document.getElementById("dtitle").textContent="删除这个页面？";
+  document.getElementById("ddesc").innerHTML='确定要删除「<strong id="dname"></strong>」吗？';
   document.getElementById("dname").textContent=x.name?x.name+"（"+x.code+"）":x.code;
+  document.getElementById("dwarn").textContent="删除后预览链接将立即失效，且无法恢复。";
+  document.getElementById("delModal").classList.add("show");
+  document.body.style.overflow="hidden";
+  setTimeout(function(){no.focus()},50);
+}
+function openBatchDelete(btn){
+  if(!batchSelected.size||batchBusy)return;
+  deleteBatch=true;deleteTarget=null;deleteTrigger=btn||null;deleting=false;
+  var n=batchSelected.size;
+  var yes=document.getElementById("dconfirm"),no=document.getElementById("dcancel");
+  yes.disabled=false;no.disabled=false;yes.textContent="确认删除 "+n+" 项";
+  document.getElementById("dtitle").textContent="删除所选页面？";
+  document.getElementById("ddesc").textContent="确定要删除已选择的 "+n+" 个页面吗？";
+  document.getElementById("dwarn").textContent="删除后这些预览链接将立即失效，且无法恢复。";
   document.getElementById("delModal").classList.add("show");
   document.body.style.overflow="hidden";
   setTimeout(function(){no.focus()},50);
@@ -485,6 +618,7 @@ function closeDelete(force){
   document.getElementById("delModal").classList.remove("show");
   document.body.style.overflow="";
   deleteTarget=null;
+  deleteBatch=false;
   var trigger=deleteTrigger;
   var yes=document.getElementById("dconfirm"),no=document.getElementById("dcancel");
   yes.disabled=false;no.disabled=false;yes.textContent="确认删除";
@@ -492,30 +626,50 @@ function closeDelete(force){
   if(trigger&&trigger.focus){try{trigger.focus()}catch(e){}}
 }
 function confirmDelete(){
-  if(!deleteTarget||deleting)return;
+  if((!deleteBatch&&!deleteTarget)||deleting)return;
+  var isBatch=deleteBatch;
   var x=deleteTarget;
+  var codes=isBatch?Array.from(batchSelected):null;
+  if(isBatch&&!codes.length)return;
   var yes=document.getElementById("dconfirm"),no=document.getElementById("dcancel");
-  deleting=true;yes.disabled=true;no.disabled=true;yes.textContent="删除中...";
+  deleting=true;if(isBatch)batchBusy=true;
+  yes.disabled=true;no.disabled=true;yes.textContent="删除中...";
+  updateBatchUI();
   function fail(msg){
-    deleting=false;yes.disabled=false;no.disabled=false;yes.textContent="确认删除";toast(msg,"error");
+    deleting=false;if(isBatch)batchBusy=false;
+    yes.disabled=false;no.disabled=false;
+    yes.textContent=isBatch?("确认删除 "+codes.length+" 项"):"确认删除";
+    updateBatchUI();toast(msg,"error");
   }
-  fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:x.code})})
+  var endpoint=isBatch?"/api/batch":"/api/delete";
+  var payload=isBatch?{action:"delete",codes:codes}:{code:x.code};
+  fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)})
     .then(function(r){return r.json()}).then(function(d){
       if(d.success){
+        if(isBatch){
+          deleting=false;batchBusy=false;
+          closeDelete(true);
+          toast("已删除 "+d.affected+" 个页面"+(d.skipped?"，跳过 "+d.skipped+" 个":""),"success");
+          batchSelected.clear();updateBatchUI();load(true);
+          return;
+        }
         all=all.filter(function(y){return y.code!==x.code});
         matched=Math.max(0,matched-1);
+        batchSelected.delete(x.code);
         if(d.stats){total=d.stats.count;stats=d.stats}
         else{total=Math.max(0,total-1);stats.count=Math.max(0,stats.count-1);stats.bytes=Math.max(0,stats.bytes-(x.size||0))}
         closeDelete(true);toast("已删除","success");loadStats();
         if(!all.length&&matched>0){load(true);return}
-        render();updateMore();
+        render();updateMore();updateBatchUI();
       }else{fail(d.error||"删除失败")}
     }).catch(function(){fail("网络错误，请重试")});
 }
 function load(reset){
   if(!reset&&loading)return;
+  if(reset)batchSelected.clear();
   var seq=reset?++loadSeq:loadSeq;
   loading=true;
+  updateBatchUI();
   var more=document.getElementById("more");
   var refresh=document.getElementById("refresh");
   if(reset){
@@ -544,6 +698,7 @@ function load(reset){
   }).finally(function(){
     if(seq!==loadSeq)return;
     loading=false;
+    updateBatchUI();
     if(reset&&refresh)refresh.classList.remove("spinning");
     if(!reset)updateMore();
   });
@@ -560,6 +715,28 @@ document.querySelectorAll(".fbtn").forEach(function(b){
 document.getElementById("more").addEventListener("click",function(){load(false)});
 document.getElementById("refresh").addEventListener("click",function(){load(true)});
 sortEl.addEventListener("change",function(){curSort=this.value;load(true)});
+document.getElementById("batchToggle").addEventListener("click",function(){
+  if(batchBusy)return;
+  batchMode=!batchMode;batchSelected.clear();render();updateBatchUI();
+});
+document.getElementById("batchDone").addEventListener("click",function(){
+  if(batchBusy)return;
+  batchMode=false;batchSelected.clear();render();updateBatchUI();
+  document.getElementById("batchToggle").focus();
+});
+document.getElementById("batchAll").addEventListener("click",function(){
+  if(batchBusy||!all.length)return;
+  var allPicked=batchAllPicked();
+  batchSelected.clear();
+  if(!allPicked){
+    var limit=Math.min(all.length,BATCH_LIMIT);
+    for(var i=0;i<limit;i++)batchSelected.add(all[i].code);
+    if(all.length>BATCH_LIMIT)toast("最多选择 "+BATCH_LIMIT+" 个页面，已选择前 "+BATCH_LIMIT+" 个","info");
+  }
+  render();updateBatchUI();
+});
+document.getElementById("batchExpiry").addEventListener("click",function(){openBatchExpiry(this)});
+document.getElementById("batchDelete").addEventListener("click",function(){openBatchDelete(this)});
 document.getElementById("pwNewToggle").addEventListener("click",function(){
   var inp=document.getElementById("pwNew");var show=inp.type==="password";inp.type=show?"text":"password";setPwToggle(show);inp.focus();
 });

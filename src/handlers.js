@@ -19,6 +19,7 @@ const USERNAME_RE = /^[\p{L}\p{N}_-]{3,32}$/u;
 const EXPIRY_KEYS = new Set(Object.keys(config.LINK_EXPIRY));
 const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 64;
+const BATCH_MAX = 200;
 
 function normalizeExpiry(raw) {
   if (raw === undefined || raw === null || raw === '') return config.DEFAULT_LINK_EXPIRY;
@@ -387,6 +388,86 @@ async function handleDelete(req, res, user) {
     success: true,
     stats: pasteStats(store.listUserPastes(user.id)),
   });
+}
+
+/** 批量删除或批量调整有效期：仅登录所有者可操作自己的链接。 */
+async function handleBatch(req, res, user) {
+  if (!user) return sendJson(res, { success: false, error: '未登录', needLogin: true });
+  if (rateLimited(req, 'batch', 60, 60 * 60 * 1000)) {
+    return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return sendBodyError(res, req, e);
+  }
+  const action = String(body.action || '');
+  if (action !== 'delete' && action !== 'expiry') {
+    return sendJson(res, { success: false, error: '不支持的批量操作' });
+  }
+  if (!Array.isArray(body.codes)) {
+    return sendJson(res, { success: false, error: '请选择要操作的页面' });
+  }
+  if (body.codes.length > BATCH_MAX) {
+    return sendJson(res, { success: false, error: `一次最多操作 ${BATCH_MAX} 个页面` });
+  }
+  const codes = [...new Set(body.codes.map((value) => String(value)))];
+  if (!codes.length) return sendJson(res, { success: false, error: '请选择要操作的页面' });
+  if (codes.some((code) => !CODE_RE.test(code))) {
+    return sendJson(res, { success: false, error: '页面编码无效' });
+  }
+
+  let expiry = null;
+  let tier = null;
+  if (action === 'expiry') {
+    if (body.expiry === undefined || body.expiry === null || body.expiry === '') {
+      return sendJson(res, { success: false, error: '请选择有效期' });
+    }
+    expiry = normalizeExpiry(body.expiry);
+    if (!expiry) return sendJson(res, { success: false, error: '有效期选项无效' });
+    tier = config.LINK_EXPIRY[expiry];
+  }
+
+  try {
+    const outcome = await store.withLock(async () => {
+      let affected = 0;
+      const now = Date.now();
+      const expiresAt =
+        action === 'expiry' && tier.ms !== null ? new Date(now + tier.ms).toISOString() : null;
+      for (const code of codes) {
+        const paste = store.getPaste(code);
+        if (!paste || paste.userId !== user.id) continue;
+        if (action === 'delete') {
+          await store.deletePasteLocked(code);
+          affected++;
+          continue;
+        }
+        // 已过期或已消费的链接不可通过批量调整有效期复活。
+        if (!store.isAvailable(paste)) continue;
+        await store.updatePasteLocked(code, {
+          expiry,
+          expiresAt,
+          singleUse: !!tier.singleUse,
+          consumedAt: null,
+        });
+        affected++;
+      }
+      return { affected, stats: pasteStats(store.listUserPastes(user.id)) };
+    });
+    return sendJson(res, {
+      success: true,
+      action,
+      requested: codes.length,
+      affected: outcome.affected,
+      skipped: codes.length - outcome.affected,
+      stats: outcome.stats,
+      ...(action === 'expiry' ? { expiry } : {}),
+    });
+  } catch (e) {
+    console.error('[batch] failed', e);
+    return sendJson(res, { success: false, error: '操作失败，请重试' });
+  }
 }
 
 /** 调用方必须已持有 withLock，避免锁重入死锁。 */
@@ -763,6 +844,7 @@ module.exports = {
   handleDeleteAccount,
   handleMy,
   handleDelete,
+  handleBatch,
   handleGenerate,
   handleGet,
   handleSave,

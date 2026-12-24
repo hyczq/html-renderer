@@ -212,6 +212,12 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="sort"/);
     assert.match(myPage.text, /id="expiryModal"/);
     assert.match(myPage.text, /id="expiryChips"/);
+    assert.match(myPage.text, /id="batchToggle"/);
+    assert.match(myPage.text, /id="batchBar"/);
+    assert.match(myPage.text, /id="batchAll"/);
+    assert.match(myPage.text, /即将到期/);
+    assert.match(myPage.text, /批量调整有效期/);
+    assert.match(myPage.text, /最多 200 个/);
     assert.match(myPage.text, /btn-danger-solid/);
     assert.equal(myPage.text.includes('confirm('), false, 'my page should not use native confirm');
     // 编辑页允许在创建后调整有效期，不再限制有效期只能创建时确定。
@@ -681,6 +687,121 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(resurrect.json.success, false);
     const stillGone = await anon.get('/p/' + code);
     assert.equal(stillGone.status, 404);
+  });
+
+  await t.test('批量删除与批量调整有效期仅作用于本人链接', async () => {
+    const stamp = Date.now().toString(36);
+    const ownCodes = [];
+    for (let i = 0; i < 3; i++) {
+      const page = `<html><head><title>批量测试 ${stamp} ${i}</title></head><body>${i}</body></html>`;
+      const gen = await client.post('/generate', {
+        type: 'code',
+        code: page,
+        expiry: '7d',
+      });
+      assert.equal(gen.json.success, true, gen.text);
+      ownCodes.push(gen.json.code);
+    }
+    const otherPage = `<html><head><title>他人链接 ${stamp}</title></head><body>other</body></html>`;
+    const otherGen = await anon.post('/generate', {
+      type: 'code',
+      code: otherPage,
+      expiry: '7d',
+    });
+    assert.equal(otherGen.json.success, true, otherGen.text);
+    const otherCode = otherGen.json.code;
+    const otherKey = otherGen.json.editKey;
+
+    const unauth = await anon.post('/api/batch', { action: 'delete', codes: [ownCodes[0]] });
+    assert.equal(unauth.json.success, false);
+    assert.equal(unauth.json.needLogin, true);
+
+    const badAction = await client.post('/api/batch', { action: 'merge', codes: ownCodes });
+    assert.equal(badAction.json.success, false);
+    const empty = await client.post('/api/batch', { action: 'delete', codes: [] });
+    assert.equal(empty.json.success, false);
+    const invalid = await client.post('/api/batch', { action: 'delete', codes: ['bad!'] });
+    assert.equal(invalid.json.success, false);
+    const tooMany = await client.post('/api/batch', {
+      action: 'delete',
+      codes: Array.from({ length: 201 }, (_, i) => String(i).padStart(8, 'A')),
+    });
+    assert.equal(tooMany.json.success, false);
+    assert.match(tooMany.json.error, /200/);
+    const missingExpiry = await client.post('/api/batch', {
+      action: 'expiry',
+      codes: ownCodes,
+    });
+    assert.equal(missingExpiry.json.success, false);
+    const badExpiry = await client.post('/api/batch', {
+      action: 'expiry',
+      codes: ownCodes,
+      expiry: '2d',
+    });
+    assert.equal(badExpiry.json.success, false);
+
+    const before = await client.json('/api/my?limit=200');
+    const expiry = await client.post('/api/batch', {
+      action: 'expiry',
+      codes: [...ownCodes, otherCode],
+      expiry: '30d',
+    });
+    assert.equal(expiry.json.success, true, expiry.text);
+    assert.equal(expiry.json.requested, 4);
+    assert.equal(expiry.json.affected, 3);
+    assert.equal(expiry.json.skipped, 1);
+    assert.equal(expiry.json.expiry, '30d');
+    for (const code of ownCodes) {
+      const found = await client.json('/api/my?limit=200&q=' + encodeURIComponent(code));
+      assert.equal(found.json.success, true);
+      assert.equal(found.json.items.length, 1);
+      assert.equal(found.json.items[0].expiry, '30d');
+      assert.equal(found.json.items[0].singleUse, false);
+    }
+    const otherGet = await anon.get(
+      '/api/get?code=' + otherCode + '&key=' + otherKey
+    );
+    const otherJson = JSON.parse(otherGet.text);
+    assert.equal(otherJson.expiry, '7d', '不能修改其他用户的链接');
+
+    // 已消费的单次链接不会被批量调整有效期复活，但可以被本人清理。
+    const oncePage = `<html><head><title>批量单次 ${stamp}</title></head><body>once</body></html>`;
+    const once = await client.post('/generate', {
+      type: 'code',
+      code: oncePage,
+      expiry: 'once',
+    });
+    assert.equal(once.json.success, true, once.text);
+    const consumed = await client.get('/p/' + once.json.code);
+    assert.equal(consumed.status, 200);
+    const revive = await client.post('/api/batch', {
+      action: 'expiry',
+      codes: [once.json.code],
+      expiry: 'never',
+    });
+    assert.equal(revive.json.success, true, revive.text);
+    assert.equal(revive.json.affected, 0);
+    assert.equal(revive.json.skipped, 1);
+    assert.equal((await client.get('/p/' + once.json.code)).status, 404);
+
+    const del = await client.post('/api/batch', {
+      action: 'delete',
+      codes: [ownCodes[0], ownCodes[1], otherCode, once.json.code],
+    });
+    assert.equal(del.json.success, true, del.text);
+    assert.equal(del.json.requested, 4);
+    assert.equal(del.json.affected, 3);
+    assert.equal(del.json.skipped, 1);
+    assert.equal(del.json.stats.count, before.json.stats.count - 2);
+    const gone = await client.json('/api/my?limit=200&q=' + encodeURIComponent(ownCodes[0]));
+    assert.equal(gone.json.items.length, 0);
+    const kept = await client.json('/api/my?limit=200&q=' + encodeURIComponent(ownCodes[2]));
+    assert.equal(kept.json.items.length, 1);
+    assert.equal((await anon.get('/p/' + otherCode)).status, 200);
+    await assert.rejects(
+      fs.access(path.join(dataDir, 'pastes', once.json.code + '.json')),
+      (err) => err.code === 'ENOENT'
+    );
   });
 
   await t.test('并发生成相同内容只创建一个链接', async () => {
