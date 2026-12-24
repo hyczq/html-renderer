@@ -357,6 +357,7 @@ async function handleRequest(req, res) {
         return handlers.handleGenerate(req, res, await auth.currentUser(req), aid);
       }
       if (pathname === '/api/save') return handlers.handleSave(req, res);
+      if (pathname === '/api/restore') return handlers.handleRestore(req, res, await auth.currentUser(req));
       if (pathname === '/api/register') return handlers.handleRegister(req, res);
       if (pathname === '/api/login') return handlers.handleLogin(req, res);
       if (pathname === '/api/recover') return handlers.handleRecover(req, res);

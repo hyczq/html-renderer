@@ -14,12 +14,14 @@ const auth = require('./auth');
 const { fetchHtml } = require('./fetch-html');
 
 const CODE_RE = /^[A-Za-z0-9]{4,32}$/;
+const HASH_RE = /^[a-f0-9]{64}$/;
 const USERNAME_RE = /^[\p{L}\p{N}_-]{3,32}$/u;
 
 const EXPIRY_KEYS = new Set(Object.keys(config.LINK_EXPIRY));
 const PASSWORD_MIN = 6;
 const PASSWORD_MAX = 64;
 const BATCH_MAX = 200;
+const HISTORY_LIMIT = 10;
 const EXPIRING_SOON_MS = 3 * 24 * 60 * 60 * 1000;
 
 function normalizeExpiry(raw) {
@@ -73,7 +75,7 @@ function expiringSoon(paste, now = Date.now()) {
 
 /** 同一 hash 的多个链接只占一份正文，统计时按 hash 去重。 */
 function pasteStats(pastes) {
-  const seenHashes = new Set();
+  const seenSizes = new Map();
   let totalBytes = 0;
   let expiring = 0;
   let passwordProtected = 0;
@@ -85,12 +87,45 @@ function pasteStats(pastes) {
     if (paste.passwordHash || paste.passwordProtected) passwordProtected++;
     if (paste.singleUse) singleUse++;
     if (paste.starred) starred++;
-    const key = paste.hash || 'code:' + paste.code;
-    if (seenHashes.has(key)) continue;
-    seenHashes.add(key);
-    totalBytes += Number(paste.size || 0);
+    const currentKey = paste.hash || 'code:' + paste.code;
+    if (!seenSizes.has(currentKey)) seenSizes.set(currentKey, Number(paste.size || 0));
+    if (Array.isArray(paste.history)) {
+      for (const entry of paste.history) {
+        if (!entry || typeof entry.hash !== 'string' || !HASH_RE.test(entry.hash)) continue;
+        if (!seenSizes.has(entry.hash)) seenSizes.set(entry.hash, Number(entry.size || 0));
+      }
+    }
   }
+  for (const size of seenSizes.values()) totalBytes += size;
   return { count: pastes.length, bytes: totalBytes, expiring, passwordProtected, singleUse, starred };
+}
+
+function publicHistory(history) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .filter((entry) => entry && typeof entry.hash === 'string' && HASH_RE.test(entry.hash))
+    .slice(0, HISTORY_LIMIT)
+    .map((entry) => ({
+      hash: entry.hash,
+      size: Number(entry.size || 0),
+      savedAt: entry.savedAt || null,
+    }));
+}
+
+/** 把版本加入历史，去重并移除与当前版本相同的条目。 */
+function prependHistory(history, entry, currentHash) {
+  const seen = new Set();
+  const out = [];
+  for (const item of [entry, ...(Array.isArray(history) ? history : [])]) {
+    if (!item || typeof item.hash !== 'string' || !HASH_RE.test(item.hash) || seen.has(item.hash)) {
+      continue;
+    }
+    if (currentHash && item.hash === currentHash) continue;
+    seen.add(item.hash);
+    out.push(item);
+    if (out.length >= HISTORY_LIMIT) break;
+  }
+  return out;
 }
 
 /**
@@ -334,7 +369,8 @@ async function handleMy(req, res, url, user) {
   if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred', 'views'].includes(sort)) {
     return sendJson(res, { success: false, error: '排序方式无效' });
   }
-  const items = store.listUserPastes(user.id).map((p) => ({
+  const pastes = store.listUserPastes(user.id);
+  const items = pastes.map((p) => ({
     code: p.code,
     editKey: p.editKey,
     name: p.name || '',
@@ -408,7 +444,7 @@ async function handleMy(req, res, url, user) {
     matched: filtered.length,
     sort,
     status,
-    stats: pasteStats(items),
+    stats: pasteStats(pastes),
     items: filtered.slice(offset, offset + limit),
   });
 }
@@ -539,7 +575,8 @@ async function applyName(paste, name) {
 
 async function handleGenerate(req, res, user, anonId) {
   const limit = user ? 200 : 60;
-  if (rateLimited(req, 'gen', limit, 60 * 60 * 1000)) {
+  const bucket = user ? 'gen-user:' + user.id : 'gen-anon';
+  if (rateLimited(req, bucket, limit, 60 * 60 * 1000)) {
     return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
   }
   let body;
@@ -714,6 +751,7 @@ async function handleGet(req, res, url) {
     success: true,
     html,
     name: paste.name || '',
+    history: publicHistory(paste.history),
     ...publicPasteMeta(paste),
   });
 }
@@ -745,11 +783,117 @@ async function handleSave(req, res) {
   if (body.name !== undefined) patch.name = store.cleanName(body.name);
 
   try {
-    const updated = await store.withLock(() => store.updatePasteLocked(code, patch));
-    return sendJson(res, { success: true, name: updated.name || '' });
+    const updated = await store.withLock(async () => {
+      const fresh = store.getPaste(code);
+      if (!store.isAvailable(fresh)) return null;
+      const nextPatch = { ...patch };
+      if (fresh.hash !== hash) {
+        nextPatch.history = prependHistory(
+          fresh.history,
+          {
+            hash: fresh.hash,
+            size: Number(fresh.size || 0),
+            savedAt: fresh.contentUpdatedAt || fresh.updatedAt || fresh.createdAt || new Date().toISOString(),
+          },
+          hash
+        );
+      }
+      return store.updatePasteLocked(code, nextPatch);
+    });
+    if (!updated) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+    return sendJson(res, {
+      success: true,
+      name: updated.name || '',
+      hash: updated.hash,
+      size: updated.size,
+      updatedAt: updated.updatedAt,
+      history: publicHistory(updated.history),
+    });
   } catch (e) {
     console.error('[save] failed', e);
     return sendJson(res, { success: false, error: '保存失败，请重试' });
+  }
+}
+
+/** 恢复历史版本：恢复后当前版本进入历史，目标版本从历史移出。 */
+async function handleRestore(req, res, user) {
+  if (rateLimited(req, 'restore', 120, 60 * 60 * 1000)) {
+    return sendJson(res, { success: false, error: '操作太频繁，请稍后再试' });
+  }
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (e) {
+    return sendBodyError(res, req, e);
+  }
+  const code = String(body.code || '');
+  const key = String(req.headers['x-edit-key'] || body.key || '');
+  const hash = String(body.hash || '');
+  if (!CODE_RE.test(code)) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+  if (!HASH_RE.test(hash)) return sendJson(res, { success: false, error: '历史版本无效' });
+  const paste = await store.readPaste(code);
+  if (!paste) return sendJson(res, { success: false, error: '页面不存在或已过期' });
+
+  const byOwner = !!(user && paste.userId && paste.userId === user.id);
+  const byKey = !!key && keyEquals(key, paste.editKey);
+  if (!byOwner && !byKey) return sendJson(res, { success: false, error: '无权恢复该版本' });
+
+  try {
+    const outcome = await store.withLock(async () => {
+      const fresh = store.getPaste(code);
+      if (!store.isAvailable(fresh)) return { unavailable: true };
+      const freshOwner = !!(user && fresh.userId && fresh.userId === user.id);
+      const freshKey = !!key && keyEquals(key, fresh.editKey);
+      if (!freshOwner && !freshKey) return { forbidden: true };
+      if (fresh.createdAt !== paste.createdAt || fresh.editKey !== paste.editKey) {
+        return { forbidden: true };
+      }
+      const target = (Array.isArray(fresh.history) ? fresh.history : []).find(
+        (entry) => entry && entry.hash === hash
+      );
+      if (!target) return { missing: true };
+      const content = await store.pasteContent({ ...fresh, hash: target.hash });
+      if (content === null) return { contentMissing: true };
+      if (target.hash === fresh.hash) return { paste: fresh, html: content };
+      const history = prependHistory(
+        fresh.history,
+        {
+          hash: fresh.hash,
+          size: Number(fresh.size || 0),
+          savedAt: fresh.contentUpdatedAt || fresh.updatedAt || fresh.createdAt || new Date().toISOString(),
+        },
+        target.hash
+      );
+      const updated = await store.updatePasteLocked(code, {
+        hash: target.hash,
+        size: Number(target.size || Buffer.byteLength(content, 'utf8')),
+        history,
+      });
+      return { paste: updated, html: content };
+    });
+    if (outcome.unavailable) {
+      return sendJson(res, { success: false, error: '页面不存在或已过期' });
+    }
+    if (outcome.forbidden) {
+      return sendJson(res, { success: false, error: '无权恢复该版本' });
+    }
+    if (outcome.missing) return sendJson(res, { success: false, error: '历史版本不存在' });
+    if (outcome.contentMissing) {
+      return sendJson(res, { success: false, error: '历史版本内容不可用' });
+    }
+    return sendJson(res, {
+      success: true,
+      name: outcome.paste.name || '',
+      html: outcome.html,
+      hash: outcome.paste.hash,
+      size: outcome.paste.size,
+      updatedAt: outcome.paste.updatedAt,
+      history: publicHistory(outcome.paste.history),
+      ...publicPasteMeta(outcome.paste),
+    });
+  } catch (e) {
+    console.error('[restore] failed', e);
+    return sendJson(res, { success: false, error: '恢复失败，请重试' });
   }
 }
 
@@ -955,6 +1099,7 @@ module.exports = {
   handleGenerate,
   handleGet,
   handleSave,
+  handleRestore,
   handleRename,
   handleLinkPassword,
   handleLinkExpiry,

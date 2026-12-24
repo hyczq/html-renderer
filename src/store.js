@@ -176,6 +176,19 @@ function releaseHash(hash) {
   pendingBlobDeletes.set(hash, Date.now() + BLOB_GC_GRACE_MS);
 }
 
+function pasteHashes(paste) {
+  const hashes = [];
+  if (typeof paste.hash === 'string' && paste.hash) hashes.push(paste.hash);
+  if (Array.isArray(paste.history)) {
+    for (const entry of paste.history) {
+      if (entry && typeof entry.hash === 'string' && /^[a-f0-9]{64}$/.test(entry.hash)) {
+        hashes.push(entry.hash);
+      }
+    }
+  }
+  return hashes;
+}
+
 function indexPaste(paste) {
   state.pastes.set(paste.code, paste);
   if (paste.userId) {
@@ -184,7 +197,7 @@ function indexPaste(paste) {
   } else if (paste.anonId) {
     addToMap(state.byAnonHash, anonHashKey(paste.anonId, paste.hash), paste.code);
   }
-  retainHash(paste.hash);
+  for (const hash of pasteHashes(paste)) retainHash(hash);
 }
 
 function unindexPaste(paste) {
@@ -195,7 +208,7 @@ function unindexPaste(paste) {
   } else if (paste.anonId) {
     removeFromMap(state.byAnonHash, anonHashKey(paste.anonId, paste.hash), paste.code);
   }
-  releaseHash(paste.hash);
+  for (const hash of pasteHashes(paste)) releaseHash(hash);
 }
 
 /** 启动时从 pastes/ 重建索引；旧版 index/user-pastes 会被忽略。 */
@@ -374,6 +387,7 @@ async function createPasteLocked(input) {
     passwordSalt: input.passwordSalt || null,
     passwordUpdatedAt: input.passwordUpdatedAt || null,
     createdAt: now,
+    contentUpdatedAt: now,
     updatedAt: now,
   };
   await writeJsonAtomic(pasteFile(paste.code), paste);
@@ -386,6 +400,9 @@ async function updatePasteLocked(code, patch) {
   const old = state.pastes.get(code);
   if (!old) throw new Error('页面不存在');
   const next = { ...old, ...patch, updatedAt: patch.updatedAt || new Date().toISOString() };
+  if (patch.hash && patch.hash !== old.hash) {
+    next.contentUpdatedAt = patch.contentUpdatedAt || next.updatedAt;
+  }
   delete next.html;
   if (patch.hash && patch.html !== undefined) {
     await ensureBlob(patch.hash, patch.html);

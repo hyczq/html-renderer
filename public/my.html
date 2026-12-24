@@ -386,7 +386,7 @@ function loadStats(){
   var activeStat=active&&active.getAttribute?active.getAttribute("data-stat"):"";
   document.getElementById("stats").innerHTML=
     '<div class="stat"><span class="stat-icon"><span class="ico ico-file" aria-hidden="true"></span></span><div><div class="v">'+stats.count+'</div><div class="k">生成的页面</div></div></div>'+
-    '<div class="stat"><span class="stat-icon"><span class="ico ico-database" aria-hidden="true"></span></span><div><div class="v">'+fmtSize(stats.bytes)+'</div><div class="k">占用空间（去重后）</div></div></div>'+
+    '<div class="stat"><span class="stat-icon"><span class="ico ico-database" aria-hidden="true"></span></span><div><div class="v">'+fmtSize(stats.bytes)+'</div><div class="k">占用空间（含历史）</div></div></div>'+
     '<button class="stat stat-btn" type="button" data-stat="expiring" aria-pressed="'+(curStatus==="expiring")+'" title="筛选即将到期的页面"><span class="stat-icon"><span class="ico ico-clock" aria-hidden="true"></span></span><span class="stat-body"><span class="v">'+Number(stats.expiring||0)+'</span><span class="k">3 天内到期</span></span></button>'+
     '<button class="stat stat-btn" type="button" data-stat="starred" aria-pressed="'+(curStatus==="starred")+'" title="筛选已收藏的页面"><span class="stat-icon"><span class="ico ico-star" aria-hidden="true"></span></span><span class="stat-body"><span class="v">'+Number(stats.starred||0)+'</span><span class="k">已收藏</span></span></button>';
   if(activeStat){

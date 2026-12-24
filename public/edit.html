@@ -41,6 +41,11 @@
 .draft-notice{margin-bottom:16px;flex-wrap:wrap}
 .draft-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
 .draft-state{color:var(--txt3);font-size:11px;white-space:nowrap}
+.history-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.history-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);font-size:12px}
+.history-meta{min-width:0;color:var(--txt2);line-height:1.5}
+.history-meta strong{color:var(--txt);font-weight:650}
+.history-item .btn{flex:none}
 .code-area{min-height:56vh;min-height:56dvh;font-size:13px;line-height:1.65}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
 .bar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -68,6 +73,8 @@
   .draft-actions{width:100%;margin-left:0}
   .draft-actions .btn{flex:1 1 0;min-height:44px}
   .draft-state{width:100%;white-space:normal}
+  .history-item{flex-direction:column;align-items:stretch}
+  .history-item .btn{width:100%;min-height:44px}
 }
 </style>
 </head>
@@ -104,6 +111,11 @@
         <button class="btn btn-primary btn-sm" id="draftRestore" type="button">恢复草稿</button>
       </span>
     </div>
+    <details class="link-settings" id="historyPanel" hidden>
+      <summary><span class="ico ico-clock" aria-hidden="true"></span>历史版本 <span class="badge" id="historyCount"></span></summary>
+      <div class="history-list" id="historyList"></div>
+      <p class="hint" style="margin-top:10px">恢复历史版本会替换当前内容，当前版本会自动保留到历史中。</p>
+    </details>
     <details class="link-settings" id="linkSettings">
       <summary><span class="ico ico-lock" aria-hidden="true"></span>有效期与访问密码</summary>
       <div class="ls-grid">
@@ -193,6 +205,11 @@ var draftOwner=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 var draftNotice=document.getElementById("draftNotice");
 var draftState=document.getElementById("draftState");
 var pendingDraft=null,draftTimer=null;
+var historyPanel=document.getElementById("historyPanel");
+var historyList=document.getElementById("historyList");
+var historyCount=document.getElementById("historyCount");
+var restoreBusy=false;
+var historyFocusHash=null;
 var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
 var warnBytes=Math.floor(maxBytes*0.9);
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -218,6 +235,12 @@ function updateSaveState(){
   else{saveState.textContent="已保存";saveState.className="save-state saved"}
 }
 function fmtDate(v){try{var d=new Date(v);if(isNaN(d))return String(v);function p(n){return n<10?"0"+n:""+n}return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())}catch(e){return String(v)}}
+function fmtSize(n){
+  n=Number(n||0);
+  if(n<1024)return n+" B";
+  if(n<1048576)return (n/1024).toFixed(1)+" KB";
+  return (n/1048576).toFixed(2)+" MB";
+}
 function draftDiffers(draft,html,name){
   if(!draft||typeof draft.html!=="string")return false;
   return draft.html!==html||String(draft.name||"").replace(/\s+/g," ").trim()!==String(name||"").replace(/\s+/g," ").trim();
@@ -243,6 +266,7 @@ function clearDraft(force){
     }
   }catch(e){}
   draftNotice.hidden=true;pendingDraft=null;draftState.textContent="";
+  renderHistory();
 }
 function writeDraft(){
   if(!loaded)return;
@@ -264,6 +288,7 @@ function offerDraft(draft,message){
   pendingDraft=draft;
   document.getElementById("draftText").textContent=message;
   draftNotice.hidden=false;
+  renderHistory();
 }
 function offerErrorDraft(){
   var draft=readDraft();
@@ -272,6 +297,58 @@ function offerErrorDraft(){
 }
 function flushDraft(){
   if(dirty)writeDraft();
+}
+function renderHistory(){
+  var active=document.activeElement;
+  var activeHash=active&&active.getAttribute?active.getAttribute("data-history-hash"):"";
+  if(activeHash)historyFocusHash=activeHash;
+  else if(active&&active.tagName&&active.tagName!=="BODY")historyFocusHash=null;
+  var list=linkInfo&&Array.isArray(linkInfo.history)?linkInfo.history:[];
+  historyPanel.hidden=!list.length;
+  historyCount.textContent=list.length?String(list.length):"";
+  historyList.innerHTML="";
+  list.forEach(function(entry){
+    var row=document.createElement("div");row.className="history-item";
+    var meta=document.createElement("div");meta.className="history-meta";
+    var strong=document.createElement("strong");strong.textContent=entry.savedAt?fmtDate(entry.savedAt):"未知时间";
+    meta.appendChild(strong);meta.appendChild(document.createElement("br"));
+    meta.appendChild(document.createTextNode(fmtSize(entry.size)));
+    var when=entry.savedAt?fmtDate(entry.savedAt):"未知时间";
+    var btn=document.createElement("button");btn.type="button";btn.className="btn btn-ghost btn-sm";btn.textContent="恢复此版本";
+    btn.setAttribute("data-history-hash",entry.hash);
+    btn.setAttribute("aria-label","恢复 "+when+" 的版本（"+fmtSize(entry.size)+"）");
+    btn.disabled=restoreBusy||saving||!loaded||!!pendingDraft;
+    btn.onclick=function(){restoreHistory(entry)};
+    row.appendChild(meta);row.appendChild(btn);historyList.appendChild(row);
+  });
+  if(historyFocusHash){
+    var restored=historyList.querySelector('[data-history-hash="'+historyFocusHash+'"]');
+    if(!restored)historyFocusHash=null;
+    else if(!restored.disabled){
+      try{restored.focus();historyFocusHash=null}catch(e){}
+    }
+  }
+}
+function restoreHistory(entry){
+  if(!loaded||restoreBusy||saving||!entry||pendingDraft)return;
+  if(dirty&&!window.confirm("恢复该历史版本会替换编辑区当前内容，继续？"))return;
+  var restored=false;
+  restoreBusy=true;ta.disabled=true;nm.disabled=true;svb.disabled=true;renderHistory();
+  fetch("/api/restore",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code,key:key,hash:entry.hash})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){sts(d.error||"恢复失败","error");return}
+      linkInfo=Object.assign({},linkInfo,{
+        history:d.history,hash:d.hash,size:d.size,updatedAt:d.updatedAt
+      });
+      ta.value=d.html;dirty=false;editVersion=0;
+      clearDraft(false);updateSize();updateSaveState();renderLinkInfo(false);renderHistory();
+      historyFocusHash=null;
+      restored=true;
+      sts("已恢复历史版本","success");
+    }).catch(function(){sts("网络错误，请重试","error")}).finally(function(){
+      restoreBusy=false;ta.disabled=false;nm.disabled=false;renderHistory();updateSaveState();
+      if(restored){try{ta.focus()}catch(e){}}
+    });
 }
 function setExpirySelection(expiry,focus){
   expirySel=expiry;
@@ -359,6 +436,7 @@ document.getElementById("draftRestore").addEventListener("click",function(){
     draftState.textContent="已恢复草稿（无法保存，可复制或下载）";
     try{copyBtn.focus()}catch(e){}
   }
+  renderHistory();
   sts("已恢复草稿","success");
 });
 document.getElementById("draftDiscard").addEventListener("click",function(){
@@ -378,6 +456,7 @@ fetch("/api/get?code="+encodeURIComponent(code),{headers:{"X-Edit-Key":key}}).th
       offerDraft(draft,"发现未保存的本地草稿"+(draft.at?"（"+fmtDate(draft.at)+"）":"")+"，请选择恢复或丢弃后再继续编辑。");
       ta.disabled=true;nm.disabled=true;updateSaveState();
     }else if(draft){clearDraft(true)}
+    renderHistory();
   }else{
     failed=true;loaded=false;ta.value="";ta.disabled=true;nm.disabled=true;updateSaveState();offerErrorDraft();sts("加载失败："+(d.error||"未知错误"),"error");
   }
@@ -419,17 +498,24 @@ expirySave.addEventListener("click",function(){
 svb.addEventListener("click",async function(){
   if(!loaded||saving||!dirty)return;
   var saveVersion=editVersion;
-  saving=true;updateSaveState();
+  saving=true;updateSaveState();renderHistory();
   try{
     var r=await fetch("/api/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code,key:key,html:ta.value,name:nm.value.trim()})});
     var d=await r.json();
     if(d.success){
+      if(linkInfo){
+        if(Array.isArray(d.history))linkInfo.history=d.history;
+        if(d.hash)linkInfo.hash=d.hash;
+        if(d.size!==undefined)linkInfo.size=d.size;
+        if(d.updatedAt)linkInfo.updatedAt=d.updatedAt;
+      }
       if(editVersion===saveVersion){dirty=false;if(d.name!==undefined)nm.value=d.name;clearDraft(false);sts("已保存，刷新预览页可见","success")}
       else{dirty=true;sts("已保存当前版本，但保存期间又有新修改，请再次保存")}
+      renderHistory();
     }
     else sts("保存失败："+(d.error||"未知错误"),"error");
   }catch(e){sts("网络错误，请重试","error")}
-  finally{saving=false;updateSaveState()}
+  finally{saving=false;updateSaveState();renderHistory()}
 });
 document.getElementById("pwInputToggle").addEventListener("click",function(){
   var inp=document.getElementById("pwInput");var show=inp.type==="password";inp.type=show?"text":"password";

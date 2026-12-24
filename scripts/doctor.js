@@ -36,6 +36,36 @@ async function main() {
     if (paste.size !== undefined && Number(paste.size) !== actualSize) {
       issues.push(`${paste.code}: size 不匹配，记录 ${paste.size}，实际 ${actualSize}`);
     }
+    const history = Array.isArray(paste.history) ? paste.history : [];
+    for (const entry of history) {
+      if (!entry || typeof entry.hash !== 'string') {
+        issues.push(`${paste.code}: 历史版本记录无效`);
+        continue;
+      }
+      if (!/^[a-f0-9]{64}$/.test(entry.hash)) {
+        issues.push(`${paste.code}: 历史版本 hash 格式无效`);
+        continue;
+      }
+      const historyHtml = await store.pasteContent({ ...paste, hash: entry.hash });
+      if (historyHtml === null) {
+        issues.push(`${paste.code}: 缺少历史 blob ${entry.hash}`);
+        continue;
+      }
+      const historyActual = store.sha256(historyHtml);
+      if (historyActual !== entry.hash) {
+        issues.push(
+          `${paste.code}: 历史 blob hash 不匹配，记录 ${entry.hash}，实际 ${historyActual}`
+        );
+      }
+      if (entry.size !== undefined) {
+        const historySize = Buffer.byteLength(historyHtml, 'utf8');
+        if (Number(entry.size) !== historySize) {
+          issues.push(
+            `${paste.code}: 历史 size 不匹配，记录 ${entry.size}，实际 ${historySize}`
+          );
+        }
+      }
+    }
   }
 
   const orphans = await store.listOrphanBlobs();

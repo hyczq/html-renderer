@@ -250,6 +250,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(editPage.text, /id="downloadHtml"/);
     assert.match(editPage.text, /id="draftNotice"/);
     assert.match(editPage.text, /draftDiffers/);
+    assert.match(editPage.text, /id="historyPanel"/);
+    assert.match(editPage.text, /id="historyList"/);
     assert.equal(editPage.text.includes('有效期在生成时确定，不能修改'), false);
     const themeCss = await client.get('/theme.css');
     assert.equal(themeCss.status, 200);
@@ -741,7 +743,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const editPage = await client.get('/edit/' + alias);
     assert.equal(editPage.status, 200);
 
-    const duplicate = await anon.post('/generate', {
+    const duplicate = await client.post('/generate', {
       type: 'code',
       code: '<html><body>another alias</body></html>',
       alias,
@@ -767,6 +769,66 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(my.json.success, true, my.text);
     assert.equal(my.json.items.length, 1);
     assert.equal(my.json.items[0].code, alias);
+  });
+
+  await t.test('保存创建历史版本并支持恢复', async () => {
+    const v1 = '<html><head><title>历史 V1</title></head><body>one</body></html>';
+    const v2 = '<html><head><title>历史 V2</title></head><body>two</body></html>';
+    const v3 = '<html><head><title>历史 V3</title></head><body>three</body></html>';
+    const hashOf = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+    const h1 = hashOf(v1);
+    const h2 = hashOf(v2);
+    const h3 = hashOf(v3);
+    const gen = await client.post('/generate', { type: 'code', code: v1, expiry: '7d' });
+    assert.equal(gen.json.success, true, gen.text);
+    const code = gen.json.code;
+    const editKey = gen.json.editKey;
+
+    const saveV2 = await client.post('/api/save', { code, key: editKey, html: v2 });
+    assert.equal(saveV2.json.success, true, saveV2.text);
+    assert.equal(saveV2.json.history.length, 1);
+    assert.equal(saveV2.json.history[0].hash, h1);
+
+    const saveV3 = await client.post('/api/save', { code, key: editKey, html: v3 });
+    assert.equal(saveV3.json.success, true, saveV3.text);
+    assert.equal(saveV3.json.history.length, 2);
+    assert.equal(saveV3.json.history[0].hash, h2);
+    assert.equal(saveV3.json.history[1].hash, h1);
+
+    const got = await client.json(
+      '/api/get?code=' + encodeURIComponent(code) + '&key=' + encodeURIComponent(editKey)
+    );
+    assert.equal(got.json.success, true, got.text);
+    assert.equal(got.json.html, v3);
+    assert.equal(got.json.history.length, 2);
+
+    const unauth = await anon.post('/api/restore', { code, hash: h1 });
+    assert.equal(unauth.json.success, false);
+    assert.match(unauth.json.error, /无权恢复/);
+    const wrongKey = await anon.post('/api/restore', { code, key: 'wrong-key', hash: h1 });
+    assert.equal(wrongKey.json.success, false);
+    const missing = await client.post('/api/restore', { code, hash: 'a'.repeat(64) });
+    assert.equal(missing.json.success, false);
+    assert.match(missing.json.error, /历史版本不存在/);
+
+    const restoreV1 = await client.post('/api/restore', { code, hash: h1 });
+    assert.equal(restoreV1.json.success, true, restoreV1.text);
+    assert.equal(restoreV1.json.html, v1);
+    assert.equal(restoreV1.json.history.length, 2);
+    assert.equal(restoreV1.json.history[0].hash, h3);
+    assert.equal(restoreV1.json.history[1].hash, h2);
+    assert.equal((await client.get('/p/' + code)).text, v1);
+
+    const restoreV3 = await anon.post('/api/restore', {
+      code,
+      key: editKey,
+      hash: h3,
+    });
+    assert.equal(restoreV3.json.success, true, restoreV3.text);
+    assert.equal(restoreV3.json.html, v3);
+    assert.equal(restoreV3.json.history[0].hash, h1);
+    assert.equal(restoreV3.json.history[1].hash, h2);
+    assert.equal((await client.get('/p/' + code)).text, v3);
   });
 
   await t.test('批量删除与批量调整有效期仅作用于本人链接', async () => {
