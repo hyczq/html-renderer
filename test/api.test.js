@@ -238,6 +238,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="tagModal"/);
     assert.match(myPage.text, /id="tagInput"/);
     assert.match(myPage.text, /tag-chip/);
+    assert.match(myPage.text, /id="tagFilter"/);
     assert.match(myPage.text, /即将到期/);
     assert.match(myPage.text, /批量调整有效期/);
     assert.match(myPage.text, /最多 200 个/);
@@ -863,6 +864,13 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.ok(byChinese.json.items.some((item) => item.code === code));
     const byEnglish = await client.json('/api/my?limit=200&q=demo');
     assert.ok(byEnglish.json.items.some((item) => item.code === code));
+    const byTag = await client.json('/api/my?limit=200&tag=' + encodeURIComponent('工作'));
+    assert.equal(byTag.json.success, true, byTag.text);
+    assert.ok(byTag.json.items.some((item) => item.code === code));
+    assert.ok(byTag.json.tags.some((tag) => tag.name === '工作' && tag.count === 1));
+    const invalidTagFilter = await client.json('/api/my?tag=bad%20tag');
+    assert.equal(invalidTagFilter.json.success, false);
+    assert.match(invalidTagFilter.json.error, /标签筛选无效/);
 
     const tooMany = await client.post('/api/link/tags', {
       code,
@@ -882,6 +890,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.deepEqual(cleared.json.tags, []);
     const after = await client.json('/api/my?limit=200&q=' + encodeURIComponent('工作'));
     assert.equal(after.json.items.some((item) => item.code === code), false);
+    const afterTag = await client.json('/api/my?tag=' + encodeURIComponent('工作'));
+    assert.equal(afterTag.json.matched, 0);
   });
 
   await t.test('批量删除与批量调整有效期仅作用于本人链接', async () => {

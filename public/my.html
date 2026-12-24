@@ -39,7 +39,7 @@
 .count{flex:none;color:var(--txt3);font-size:11.5px;white-space:nowrap}
 .filter-row{display:flex;align-items:center;gap:8px;margin-bottom:14px}
 .filter-row .filters{flex:1;min-width:0;margin-bottom:0}
-.status-select{flex:none;width:124px;height:44px;min-height:44px;padding:0 32px 0 12px;font-size:12.5px;border-radius:13px}
+.status-select,.tag-filter{flex:none;width:124px;height:44px;min-height:44px;padding:0 32px 0 12px;font-size:12.5px;border-radius:13px}
 .list{display:flex;flex-direction:column;gap:10px}
 .item{padding:16px;border:1px solid var(--bd);border-radius:16px;background:var(--card);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
 .item:hover{border-color:var(--bd-strong);box-shadow:var(--sh-sm);transform:translateY(-1px)}
@@ -109,7 +109,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .count{margin-left:auto}
   .filters .fbtn{min-height:36px;padding:8px 4px}
   .filter-row{flex-wrap:wrap}
-  .status-select{flex:1 1 100%;width:100%;height:42px;min-height:42px}
+  .status-select,.tag-filter{flex:1 1 100%;width:100%;height:42px;min-height:42px}
   .item{padding:14px}
   .item-top{flex-direction:column;gap:8px}
   .item-main{width:100%}
@@ -203,6 +203,9 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
         <option value="permanent">永久</option>
         <option value="once">单次</option>
         <option value="starred">已收藏</option>
+      </select>
+      <select class="input tag-filter" id="tagFilter" aria-label="按标签筛选" disabled>
+        <option value="">全部标签</option>
       </select>
     </div>
     <div class="list" id="list"><div class="loading">加载中...</div></div>
@@ -302,8 +305,9 @@ function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").repl
 function previewBase(){var m=document.querySelector('meta[name="preview-origin"]');return (m&&m.content)?m.content:location.origin}
 var sortEl=document.getElementById("sort");
 var statusEl=document.getElementById("status");
+var tagEl=document.getElementById("tagFilter");
 var BATCH_LIMIT=200;
-var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false, tagTarget=null, tagTrigger=null, tagBusy=false, focusAfterLoad=null;
+var all=[], total=0, matched=0, stats={count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0}, curFilter="all", curSort=sortEl.value||"newest", curStatus=statusEl.value||"all", curTag=tagEl.value||"", loading=false, loadSeq=0, renameTarget=null, renameTrigger=null, deleteTarget=null, deleteTrigger=null, deleting=false, pwTarget=null, pwTrigger=null, pwBusy=false, expiryTarget=null, expiryTrigger=null, expiryBusy=false, expirySel="never", expiryBatch=false, batchMode=false, batchSelected=new Set(), batchBusy=false, deleteBatch=false, tagTarget=null, tagTrigger=null, tagBusy=false, focusAfterLoad=null;
 var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var toast=function(m,tone){HR.toast(m,tone)};
 function fmtSize(n){if(!n)return"0 B";if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB"}
@@ -355,6 +359,18 @@ function updateBatchUI(){
   allBtn.textContent=batchAllPicked()?"取消选择":(all.length>BATCH_LIMIT?"选择前 "+BATCH_LIMIT+" 个":"全选已加载");
   allBtn.disabled=busy||!all.length;
   document.getElementById("batchDone").disabled=batchBusy;
+}
+function updateTagFilter(tags){
+  var selected=curTag;
+  tagEl.innerHTML='<option value="">全部标签</option>';
+  (tags||[]).forEach(function(t){
+    var opt=document.createElement("option");opt.value=t.name;opt.textContent=t.name+" ("+t.count+")";tagEl.appendChild(opt);
+  });
+  if(selected&&!(tags||[]).some(function(t){return t.name===selected})){
+    var keep=document.createElement("option");keep.value=selected;keep.textContent=selected+" (0)";tagEl.appendChild(keep);
+  }
+  tagEl.value=selected;
+  tagEl.disabled=!(tags&&tags.length)&&!selected;
 }
 function copyFeedback(btn){
   if(!btn)return;
@@ -435,6 +451,8 @@ function clearFilters(){
   curFilter="all";
   curStatus="all";
   statusEl.value="all";
+  curTag="";
+  tagEl.value="";
   document.querySelectorAll(".fbtn").forEach(function(b){
     b.classList.toggle("active",b.dataset.f==="all");
     b.setAttribute("aria-selected",b.dataset.f==="all"?"true":"false");
@@ -443,7 +461,7 @@ function clearFilters(){
 }
 function render(){
   var q=(document.getElementById("q").value||"").trim();
-  var filtering=!!q||curFilter!=="all"||curStatus!=="all";
+  var filtering=!!q||curFilter!=="all"||curStatus!=="all"||!!curTag;
   var countEl=document.getElementById("count");
   if(filtering)countEl.textContent="匹配 "+matched+" / 共 "+stats.count+" 条";
   else countEl.textContent="共 "+total+" 条"+(all.length<total?"（已加载 "+all.length+"）":"");
@@ -739,7 +757,7 @@ function saveTags(){
       focusAfterLoad=target.code;
       closeTags(true);
       toast(target.tags.length?"标签已更新":"已清除标签","success");
-      if((document.getElementById("q").value||"").trim()||curSort==="updated")load(true);else render();
+      load(true);
     }).catch(function(){toast("网络错误，请重试","error")})
     .finally(function(){btn.disabled=false;btn.textContent="保存标签";tagBusy=false});
 }
@@ -871,10 +889,12 @@ function load(reset){
   if(q)params+="&q="+encodeURIComponent(q);
   if(curFilter!=="all")params+="&type="+encodeURIComponent(curFilter);
   if(curStatus!=="all")params+="&status="+encodeURIComponent(curStatus);
+  if(curTag)params+="&tag="+encodeURIComponent(curTag);
   fetch("/api/my?"+params).then(function(r){return r.json()}).then(function(m){
     if(seq!==loadSeq)return;
     if(!m.success){location.href="/login?next=%2Fmy";return}
     total=m.total||0;matched=(m.matched===undefined?total:m.matched)||0;stats=m.stats||{count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0};
+    updateTagFilter(m.tags||[]);
     all=reset?m.items||[]:all.concat(m.items||[]);
     loadStats();render();updateMore();
   }).catch(function(){
@@ -902,6 +922,7 @@ document.getElementById("more").addEventListener("click",function(){load(false)}
 document.getElementById("refresh").addEventListener("click",function(){load(true)});
 sortEl.addEventListener("change",function(){curSort=this.value;load(true)});
 statusEl.addEventListener("change",function(){curStatus=this.value;load(true)});
+tagEl.addEventListener("change",function(){curTag=this.value;load(true)});
 document.getElementById("batchToggle").addEventListener("click",function(){
   if(batchBusy)return;
   batchMode=!batchMode;batchSelected.clear();render();updateBatchUI();

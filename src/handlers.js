@@ -390,6 +390,10 @@ async function handleMy(req, res, url, user) {
   if (!['all', 'expiring', 'password', 'permanent', 'once', 'starred'].includes(status)) {
     return sendJson(res, { success: false, error: '状态筛选无效' });
   }
+  const tag = String(url.searchParams.get('tag') || '').trim();
+  if (tag && !TAG_RE.test(tag)) {
+    return sendJson(res, { success: false, error: '标签筛选无效' });
+  }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
   const sort = rawSort || 'newest';
   if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred', 'views'].includes(sort)) {
@@ -409,6 +413,14 @@ async function handleMy(req, res, url, user) {
     ...publicPasteMeta(p),
   }));
   items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const tagCounts = new Map();
+  for (const item of items) {
+    for (const name of item.tags) tagCounts.set(name, (tagCounts.get(name) || 0) + 1);
+  }
+  const tags = [...tagCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'))
+    .slice(0, 50)
+    .map(([name, count]) => ({ name, count }));
   const filtered = items.filter((item) => {
     if (type && type !== 'all' && item.type !== type) return false;
     if (status !== 'all') {
@@ -418,6 +430,7 @@ async function handleMy(req, res, url, user) {
       if (status === 'once' && !item.singleUse) return false;
       if (status === 'starred' && !item.starred) return false;
     }
+    if (tag && !item.tags.includes(tag)) return false;
     if (!q) return true;
     return (
       String(item.name || '').toLowerCase().includes(q) ||
@@ -471,6 +484,8 @@ async function handleMy(req, res, url, user) {
     matched: filtered.length,
     sort,
     status,
+    tag,
+    tags,
     stats: pasteStats(pastes),
     items: filtered.slice(offset, offset + limit),
   });
