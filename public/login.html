@@ -185,6 +185,16 @@ document.querySelector(".auth-card").addEventListener("keydown",function(e){
   if(e.key==="Enter"&&e.target&&e.target.tagName==="INPUT"){e.preventDefault();go.click()}
 });
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function nextUrl(){
+  var raw=new URLSearchParams(location.search).get("next")||"";
+  if(!raw)return "/my";
+  try{
+    var u=new URL(raw,location.origin);
+    if(u.origin!==location.origin)return "/my";
+    if(u.pathname==="/login"||u.pathname.indexOf("/login/")===0||u.pathname==="/api"||u.pathname.indexOf("/api/")===0)return "/my";
+    return u.pathname+u.search+u.hash;
+  }catch(e){return "/my"}
+}
 function post(url,data){
   return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)}).then(function(r){return r.json()});
 }
@@ -202,7 +212,7 @@ go.addEventListener("click",async function(){
       if(!u){HR.setInvalid(document.getElementById("lu"),true);document.getElementById("lu").focus();show("请输入用户名",false);return}
       if(!p){HR.setInvalid(document.getElementById("lp"),true);document.getElementById("lp").focus();show("请输入密码",false);return}
       var d=await post("/api/login",{username:u,password:p});
-      if(d.success){show("登录成功，正在跳转...",true);location.href="/my"}
+      if(d.success){show("登录成功，正在跳转...",true);location.href=nextUrl()}
       else show(d.error||"登录失败",false);
     }else{
       var u2=document.getElementById("ru").value.trim();
@@ -212,14 +222,14 @@ go.addEventListener("click",async function(){
       if(p2.length<6){HR.setInvalid(document.getElementById("rp"),true);document.getElementById("rp").focus();show("密码至少 6 位",false);return}
       if(p2!==p3){HR.setInvalid(document.getElementById("rp2"),true);document.getElementById("rp2").focus();show("两次输入的密码不一致",false);return}
       var d2=await post("/api/register",{username:u2,password:p2});
-      if(d2.success){show("注册成功，正在跳转...",true);location.href="/my"}
+      if(d2.success){show("注册成功，正在跳转...",true);location.href=nextUrl()}
       else show(d2.error||"注册失败",false);
     }
   }catch(e){show("网络错误，请重试",false)}
   finally{btn.disabled=false;btn.innerHTML=old}
 });
 fetch("/api/me").then(function(r){return r.json()}).then(function(d){
-  if(d.success){show("已登录为 "+d.user.username+"，即将前往我的页面...",true);go.disabled=true;setTimeout(function(){location.href="/my"},1200)}
+  if(d.success){show("已登录为 "+d.user.username+"，即将前往目标页面...",true);go.disabled=true;setTimeout(function(){location.href=nextUrl()},1200)}
 }).catch(function(){});
 var first=document.getElementById("lu");if(first)first.focus();
 })();

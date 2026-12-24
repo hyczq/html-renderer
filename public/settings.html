@@ -312,10 +312,10 @@ $("newPw").addEventListener("input",updateStrength);
 });
 
 fetch("/api/me").then(function(r){return r.json()}).then(function(d){
-  if(!d.success){location.href="/login";return}
+  if(!d.success){location.href="/login?next=%2Fsettings";return}
   $("who").textContent=d.user.username;
   setRecoveryCount(d.user.recoveryCodeCount);
-}).catch(function(){location.href="/login"});
+}).catch(function(){location.href="/login?next=%2Fsettings"});
 
 $("pwBtn").addEventListener("click",async function(){
   var oldPw=$("oldPw").value,newPw=$("newPw").value,newPw2=$("newPw2").value;
@@ -409,7 +409,7 @@ $("logoutAllBtn").addEventListener("click",function(){
     onOk:async function(){
       try{
         var d=await post("/api/logout-all",{});
-        if(d.success){location.href="/login";return}
+        if(d.success){location.href="/login?next=%2Fsettings";return}
         msg($("sessionMsg"),d.error||"操作失败",false);
       }catch(e){msg($("sessionMsg"),"网络错误，请重试",false)}
     }

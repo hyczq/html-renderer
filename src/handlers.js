@@ -330,7 +330,7 @@ async function handleMy(req, res, url, user) {
   }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
   const sort = rawSort || 'newest';
-  if (!['newest', 'oldest', 'name', 'expiring'].includes(sort)) {
+  if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred'].includes(sort)) {
     return sendJson(res, { success: false, error: '排序方式无效' });
   }
   const items = store.listUserPastes(user.id).map((p) => ({
@@ -386,6 +386,16 @@ async function handleMy(req, res, url, user) {
     });
   } else if (sort === 'expiring') {
     filtered.sort((a, b) => expiryTime(a) - expiryTime(b) || byNewest(a, b));
+  } else if (sort === 'updated') {
+    filtered.sort(
+      (a, b) =>
+        String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)) ||
+        byNewest(a, b)
+    );
+  } else if (sort === 'starred') {
+    filtered.sort(
+      (a, b) => Number(!!b.starred) - Number(!!a.starred) || byNewest(a, b)
+    );
   } else {
     filtered.sort(byNewest);
   }

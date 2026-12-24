@@ -195,6 +195,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const loginPage = await client.get('/login');
     assert.match(loginPage.text, /\.pn\{display:none\}/);
     assert.match(loginPage.text, /\.pn\.active\{display:block/);
+    assert.match(loginPage.text, /function nextUrl/);
 
     // 首页与我的页面共用同一套页面骨架，避免布局再次分叉。
     for (const page of ['/', '/my', '/settings', '/recover']) {
@@ -208,11 +209,15 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(settingsPage.text, /class="security-nav"/);
     assert.match(settingsPage.text, /id="panel-password"/);
     assert.match(settingsPage.text, /id="panel-danger"[^>]*hidden/);
+    assert.match(settingsPage.text, /next=%2Fsettings/);
 
     // 删除确认使用站内样式化弹窗，而不是无法定制样式的原生 confirm。
     const myPage = await client.get('/my');
     assert.match(myPage.text, /id="delModal"/);
     assert.match(myPage.text, /id="sort"/);
+    assert.match(myPage.text, /value="updated"/);
+    assert.match(myPage.text, /收藏优先/);
+    assert.match(myPage.text, /next=%2Fmy/);
     assert.match(myPage.text, /id="status"/);
     assert.match(myPage.text, /3 天内到期/);
     assert.match(myPage.text, /value="starred"/);
@@ -1209,6 +1214,52 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const after = await batchClient.json('/api/my?status=starred');
     assert.equal(after.json.matched, 0);
     assert.equal(after.json.stats.starred, 0);
+  });
+
+  await t.test('我的页面支持按最近更新与收藏优先排序', async () => {
+    const username = 'sort2_' + Date.now().toString(36);
+    const sortClient = createClient(baseUrl);
+    const reg = await sortClient.post('/api/register', {
+      username,
+      password: 'test-pass-123',
+    });
+    assert.equal(reg.json.success, true, reg.text);
+
+    const codes = [];
+    for (let i = 0; i < 2; i++) {
+      const page = `<html><head><title>排序二 ${i}</title></head><body>${i}</body></html>`;
+      const gen = await sortClient.post('/generate', {
+        type: 'code',
+        code: page,
+        expiry: '7d',
+      });
+      assert.equal(gen.json.success, true, gen.text);
+      codes.push(gen.json.code);
+      if (i === 0) await new Promise((resolve) => setTimeout(resolve, 15));
+    }
+
+    const starred = await sortClient.post('/api/star', { code: codes[1], starred: true });
+    assert.equal(starred.json.success, true, starred.text);
+
+    const byStar = await sortClient.json('/api/my?sort=starred&limit=10');
+    assert.equal(byStar.json.success, true, byStar.text);
+    assert.equal(byStar.json.items[0].code, codes[1]);
+
+    const byUpdatedFirst = await sortClient.json('/api/my?sort=updated&limit=10');
+    assert.equal(byUpdatedFirst.json.success, true, byUpdatedFirst.text);
+    assert.equal(byUpdatedFirst.json.items[0].code, codes[1]);
+
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const renamed = await sortClient.post('/api/rename', {
+      code: codes[0],
+      name: '最近更新 A',
+    });
+    assert.equal(renamed.json.success, true, renamed.text);
+
+    const byUpdatedSecond = await sortClient.json('/api/my?sort=updated&limit=10');
+    assert.equal(byUpdatedSecond.json.items[0].code, codes[0]);
+    const byStarAgain = await sortClient.json('/api/my?sort=starred&limit=10');
+    assert.equal(byStarAgain.json.items[0].code, codes[1]);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {
@@ -2220,6 +2271,34 @@ test('改为单次链接时在途预览也会原子消耗', async (t) => {
   assert.equal(output.bodyMatched, true);
   assert.equal(output.second, 404, '在途预览消耗后不应再次成功');
   assert.equal(output.third, 404);
+});
+
+test('登录 next 回跳只允许同源普通路径', () => {
+  const html = require('node:fs').readFileSync(path.join(ROOT, 'public/login.html'), 'utf8');
+  const match = html.match(/function nextUrl\(\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'login page should define nextUrl');
+  const factory = new Function(
+    'location',
+    'URL',
+    'URLSearchParams',
+    match[0] + '; return nextUrl;'
+  );
+  const origin = 'http://example.test';
+  const run = (search) =>
+    factory({ search, origin }, URL, URLSearchParams)();
+
+  assert.equal(run(''), '/my');
+  assert.equal(run('?next=%2Fsettings'), '/settings');
+  assert.equal(run('?next=%2Fmy%3Fq%3Dabc%23x'), '/my?q=abc#x');
+  assert.equal(run('?next=http%3A%2F%2Fexample.test%2Fsettings'), '/settings');
+  assert.equal(run('?next=https%3A%2F%2Fevil.example%2F'), '/my');
+  assert.equal(run('?next=%2F%2Fevil.example'), '/my');
+  assert.equal(run('?next=%2F%5Cevil.example'), '/my');
+  assert.equal(run('?next=javascript%3Aalert(1)'), '/my');
+  assert.equal(run('?next=%2Flogin%3Fnext%3D%2Fsettings'), '/my');
+  assert.equal(run('?next=%2Flogin%2Ffoo'), '/my');
+  assert.equal(run('?next=%2Fapi%2Fme'), '/my');
+  assert.equal(run('?next=%2Fapi'), '/my');
 });
 
 test('异步路由异常会被兜底捕获，服务保持可用', async (t) => {

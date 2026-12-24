@@ -173,6 +173,8 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
         <option value="oldest">最早创建</option>
         <option value="expiring">最快到期</option>
         <option value="name">按名称</option>
+        <option value="updated">最近更新</option>
+        <option value="starred">收藏优先</option>
       </select>
       <button class="icon-btn refresh-btn" id="refresh" type="button" title="刷新列表" aria-label="刷新列表"><span class="ico ico-refresh" aria-hidden="true"></span></button>
       <button class="btn btn-ghost btn-sm batch-toggle" id="batchToggle" type="button" aria-pressed="false" aria-label="进入批量模式" title="批量管理"><span class="ico ico-check-circle" aria-hidden="true"></span><span class="hide-sm">批量</span></button>
@@ -771,7 +773,7 @@ function load(reset){
   if(curStatus!=="all")params+="&status="+encodeURIComponent(curStatus);
   fetch("/api/my?"+params).then(function(r){return r.json()}).then(function(m){
     if(seq!==loadSeq)return;
-    if(!m.success){location.href="/login";return}
+    if(!m.success){location.href="/login?next=%2Fmy";return}
     total=m.total||0;matched=(m.matched===undefined?total:m.matched)||0;stats=m.stats||{count:0,bytes:0,expiring:0,passwordProtected:0,singleUse:0,starred:0};
     all=reset?m.items||[]:all.concat(m.items||[]);
     loadStats();render();updateMore();
@@ -890,11 +892,11 @@ document.getElementById("logout").addEventListener("click",function(){
   fetch("/api/logout",{method:"POST"}).then(function(){location.href="/"}).catch(function(){location.href="/"});
 });
 fetch("/api/me").then(function(r){return r.json()}).then(function(d){
-  if(!d.success){location.href="/login";return}
+  if(!d.success){location.href="/login?next=%2Fmy";return}
   var who=document.getElementById("who");
   who.innerHTML='<span class="ico ico-user" aria-hidden="true"></span> '+esc(d.user.username);
   load(true);
-}).catch(function(){location.href="/login"});
+}).catch(function(){location.href="/login?next=%2Fmy"});
 })();
 </script>
 </body>
