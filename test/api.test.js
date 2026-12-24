@@ -230,6 +230,9 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="batchBar"/);
     assert.match(myPage.text, /id="batchAll"/);
     assert.match(myPage.text, /id="batchStar"/);
+    assert.match(myPage.text, /id="batchCopy"/);
+    assert.match(myPage.text, /data-stat="expiring"/);
+    assert.match(myPage.text, /data-stat="starred"/);
     assert.match(myPage.text, /即将到期/);
     assert.match(myPage.text, /批量调整有效期/);
     assert.match(myPage.text, /最多 200 个/);
@@ -257,6 +260,10 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(themeJs.status, 200);
     assert.match(String(themeJs.headers.get('content-type')), /javascript/, 'theme.js content type');
     assert.match(themeJs.text, /localStorage\.setItem\("theme"/);
+    assert.match(themeJs.text, /showManualCopy/);
+    assert.match(themeJs.text, /manualCopyModal/);
+    assert.match(themeJs.text, /stopPropagation/);
+    assert.match(themeJs.text, /待复制文本/);
     const avatar = await client.get('/avatar.svg');
     assert.equal(avatar.status, 200);
     assert.match(avatar.text, /<svg/);
@@ -2383,6 +2390,17 @@ test('编辑页草稿比较逻辑', () => {
   const keyFingerprint = new Function(keyMatch[0] + '; return keyFingerprint;')();
   assert.notEqual(keyFingerprint('edit-key-a'), keyFingerprint('edit-key-b'));
   assert.equal(keyFingerprint('same-key'), keyFingerprint('same-key'));
+});
+
+test('批量复制链接文本', () => {
+  const html = require('node:fs').readFileSync(path.join(ROOT, 'public/my.html'), 'utf8');
+  const match = html.match(/function batchLinkText\(items,base\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'my page should define batchLinkText');
+  const batchLinkText = new Function(match[0] + '; return batchLinkText;')();
+  assert.equal(
+    batchLinkText([{ code: 'AAAA' }, { code: 'BBBB' }], 'http://example.test'),
+    'http://example.test/p/AAAA\nhttp://example.test/p/BBBB'
+  );
 });
 
 test('异步路由异常会被兜底捕获，服务保持可用', async (t) => {

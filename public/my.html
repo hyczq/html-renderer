@@ -15,10 +15,15 @@
 .my-hero h1{margin-top:10px;font-size:28px;font-weight:800;letter-spacing:-.45px;line-height:1.2}
 .my-hero p{margin-top:7px;color:var(--txt3);font-size:13px;line-height:1.65}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.stat{display:flex;align-items:center;gap:13px;padding:16px 18px;border:1px solid var(--bd);border-radius:var(--r-lg);background:var(--card);box-shadow:var(--sh-sm);-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);animation:rise .45s var(--ease) both}
+.stat{display:flex;align-items:center;gap:13px;padding:16px 18px;border:1px solid var(--bd);border-radius:var(--r-lg);background:var(--card);box-shadow:var(--sh-sm);-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);animation:rise .45s var(--ease) backwards}
 .stat-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:none;border:1px solid var(--info-bd);border-radius:13px;background:var(--info-bg);color:var(--ac);font-size:19px}
-.stat .v{font-size:22px;font-weight:800;letter-spacing:-.45px;line-height:1.2;background:var(--gr);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
-.stat .k{margin-top:2px;color:var(--txt3);font-size:11.5px}
+.stat .v{display:block;font-size:22px;font-weight:800;letter-spacing:-.45px;line-height:1.2;background:var(--gr);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.stat .k{display:block;margin-top:2px;color:var(--txt3);font-size:11.5px}
+.stat-body{min-width:0}
+.stat-btn{text-align:left;font:inherit;color:inherit;appearance:none;cursor:pointer;transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
+.stat-btn:hover{border-color:var(--bd-strong);box-shadow:var(--sh-sm);transform:translateY(-1px)}
+.stat-btn:active{transform:scale(.985)}
+.stat-btn:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 .who{max-width:160px;overflow:hidden;color:var(--txt2);font-size:12.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
 .list-card{padding:22px}
 .toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
@@ -206,6 +211,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   <div class="batch-actions">
     <button class="btn btn-ghost btn-sm" id="batchAll" type="button">全选已加载</button>
     <button class="btn btn-ghost btn-sm" id="batchStar" type="button" disabled><span class="ico ico-star" aria-hidden="true"></span>收藏</button>
+    <button class="btn btn-ghost btn-sm" id="batchCopy" type="button" disabled><span class="ico ico-copy" aria-hidden="true"></span>复制链接</button>
     <button class="btn btn-ghost btn-sm" id="batchExpiry" type="button" disabled><span class="ico ico-clock" aria-hidden="true"></span>调整有效期</button>
     <button class="btn btn-danger btn-sm" id="batchDelete" type="button" disabled><span class="ico ico-trash" aria-hidden="true"></span>删除</button>
     <button class="btn btn-primary btn-sm" id="batchDone" type="button">完成</button>
@@ -326,6 +332,7 @@ function updateBatchUI(){
   var batchStar=document.getElementById("batchStar");
   batchStar.disabled=busy||!n;
   batchStar.innerHTML='<span class="ico ico-star" aria-hidden="true"></span>'+(allStarred?"取消收藏":"收藏");
+  document.getElementById("batchCopy").disabled=busy||!n;
   document.getElementById("batchExpiry").disabled=busy||!n;
   document.getElementById("batchDelete").disabled=busy||!n;
   var allBtn=document.getElementById("batchAll");
@@ -375,11 +382,17 @@ function iconBadge(text,icon,extra){
   return b;
 }
 function loadStats(){
+  var active=document.activeElement;
+  var activeStat=active&&active.getAttribute?active.getAttribute("data-stat"):"";
   document.getElementById("stats").innerHTML=
     '<div class="stat"><span class="stat-icon"><span class="ico ico-file" aria-hidden="true"></span></span><div><div class="v">'+stats.count+'</div><div class="k">生成的页面</div></div></div>'+
     '<div class="stat"><span class="stat-icon"><span class="ico ico-database" aria-hidden="true"></span></span><div><div class="v">'+fmtSize(stats.bytes)+'</div><div class="k">占用空间（去重后）</div></div></div>'+
-    '<div class="stat"><span class="stat-icon"><span class="ico ico-clock" aria-hidden="true"></span></span><div><div class="v">'+Number(stats.expiring||0)+'</div><div class="k">3 天内到期</div></div></div>'+
-    '<div class="stat"><span class="stat-icon"><span class="ico ico-star" aria-hidden="true"></span></span><div><div class="v">'+Number(stats.starred||0)+'</div><div class="k">已收藏</div></div></div>';
+    '<button class="stat stat-btn" type="button" data-stat="expiring" aria-pressed="'+(curStatus==="expiring")+'" title="筛选即将到期的页面"><span class="stat-icon"><span class="ico ico-clock" aria-hidden="true"></span></span><span class="stat-body"><span class="v">'+Number(stats.expiring||0)+'</span><span class="k">3 天内到期</span></span></button>'+
+    '<button class="stat stat-btn" type="button" data-stat="starred" aria-pressed="'+(curStatus==="starred")+'" title="筛选已收藏的页面"><span class="stat-icon"><span class="ico ico-star" aria-hidden="true"></span></span><span class="stat-body"><span class="v">'+Number(stats.starred||0)+'</span><span class="k">已收藏</span></span></button>';
+  if(activeStat){
+    var restored=document.querySelector('#stats [data-stat="'+activeStat+'"]');
+    if(restored){try{restored.focus()}catch(e){}}
+  }
 }
 function updateMore(){
   var b=document.getElementById("more");
@@ -644,6 +657,9 @@ function batchSetStar(btn){
       batchBusy=false;updateBatchUI();
     });
 }
+function batchLinkText(items,base){
+  return items.map(function(x){return base+"/p/"+encodeURIComponent(x.code)}).join("\n");
+}
 function openRename(x,btn){
   renameTarget=x;renameTrigger=btn||null;
   var m=document.getElementById("modal"),inp=document.getElementById("mname");
@@ -826,6 +842,22 @@ document.getElementById("batchAll").addEventListener("click",function(){
 document.getElementById("batchExpiry").addEventListener("click",function(){openBatchExpiry(this)});
 document.getElementById("batchDelete").addEventListener("click",function(){openBatchDelete(this)});
 document.getElementById("batchStar").addEventListener("click",function(){batchSetStar(this)});
+document.getElementById("batchCopy").addEventListener("click",function(){
+  if(!batchSelected.size||batchBusy)return;
+  var items=all.filter(function(x){return batchSelected.has(x.code)});
+  if(!items.length)return;
+  HR.copy(batchLinkText(items,previewBase())).then(function(){
+    toast("已复制 "+items.length+" 个预览链接","success");
+  }).catch(function(){toast("复制失败，请手动选择复制","error")});
+});
+document.getElementById("stats").addEventListener("click",function(e){
+  var target=e.target;
+  while(target&&target!==this&&!target.getAttribute("data-stat"))target=target.parentElement;
+  if(!target||target===this)return;
+  var status=target.getAttribute("data-stat");
+  if(!status)return;
+  curStatus=status;statusEl.value=status;load(true);
+});
 document.getElementById("pwNewToggle").addEventListener("click",function(){
   var inp=document.getElementById("pwNew");var show=inp.type==="password";inp.type=show?"text":"password";setPwToggle(show);inp.focus();
 });

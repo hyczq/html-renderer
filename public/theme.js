@@ -90,11 +90,77 @@
     return icon;
   }
 
-  function copy(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).catch(fallback);
+  var manualCopyReturn = null;
+
+  function closeManualCopy(modal) {
+    modal.classList.remove("show");
+    var target = manualCopyReturn;
+    manualCopyReturn = null;
+    if (target && target.focus) {
+      try {
+        target.focus();
+      } catch (e) {}
     }
-    return fallback();
+  }
+
+  function showManualCopy(text, returnFocus) {
+    var modal = document.getElementById("manualCopyModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "manualCopyModal";
+      modal.className = "modal";
+      modal.setAttribute("role", "dialog");
+      modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-labelledby", "manualCopyTitle");
+      modal.innerHTML =
+        '<div class="modal-card"><div class="modal-title" id="manualCopyTitle">手动复制</div>' +
+        '<p class="modal-desc">自动复制失败，请选择下面的文本后手动复制。</p>' +
+        '<textarea class="input" id="manualCopyText" readonly aria-label="待复制文本" style="margin-top:12px;min-height:140px"></textarea>' +
+        '<div class="modal-actions"><button class="btn btn-primary" id="manualCopyClose" type="button">关闭</button></div></div>';
+      document.body.appendChild(modal);
+      modal.addEventListener("click", function (event) {
+        if (event.target === modal) closeManualCopy(modal);
+      });
+      document.getElementById("manualCopyClose").addEventListener("click", function () {
+        closeManualCopy(modal);
+      });
+      modal.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeManualCopy(modal);
+        } else if (event.key === "Tab") {
+          event.stopPropagation();
+          trapFocus(event, modal.querySelector(".modal-card"));
+        }
+      });
+    }
+    if (!modal.classList.contains("show")) {
+      manualCopyReturn = returnFocus || document.activeElement;
+    }
+    var ta = document.getElementById("manualCopyText");
+    ta.value = text;
+    modal.classList.add("show");
+    setTimeout(function () {
+      try {
+        ta.focus();
+        ta.select();
+      } catch (e) {}
+    }, 30);
+  }
+
+  function copy(text) {
+    var returnFocus = document.activeElement;
+    var attempt;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      attempt = navigator.clipboard.writeText(text).catch(fallback);
+    } else {
+      attempt = fallback();
+    }
+    return attempt.catch(function (err) {
+      showManualCopy(text, returnFocus);
+      throw err;
+    });
 
     function fallback() {
       return new Promise(function (resolve, reject) {
