@@ -316,6 +316,7 @@ async function handleDeleteAccount(req, res, user) {
 
 async function handleMy(req, res, url, user) {
   if (!user) return sendJson(res, { success: false, error: '未登录', needLogin: true });
+  await store.flushPendingViews();
   const offset = Math.max(0, Number(url.searchParams.get('offset') || 0) || 0);
   const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') || 100) || 100));
   const q = String(url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 100);
@@ -330,7 +331,7 @@ async function handleMy(req, res, url, user) {
   }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
   const sort = rawSort || 'newest';
-  if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred'].includes(sort)) {
+  if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred', 'views'].includes(sort)) {
     return sendJson(res, { success: false, error: '排序方式无效' });
   }
   const items = store.listUserPastes(user.id).map((p) => ({
@@ -396,6 +397,8 @@ async function handleMy(req, res, url, user) {
     filtered.sort(
       (a, b) => Number(!!b.starred) - Number(!!a.starred) || byNewest(a, b)
     );
+  } else if (sort === 'views') {
+    filtered.sort((a, b) => Number(b.views || 0) - Number(a.views || 0) || byNewest(a, b));
   } else {
     filtered.sort(byNewest);
   }

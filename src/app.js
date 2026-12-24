@@ -171,8 +171,10 @@ async function servePreview(req, res, code, preview = false) {
     // 与有效期调整并发时以最新状态为准，避免把刚改为单次的链接当普通缓存命中。
     const latest = store.getPaste(code);
     if (store.isAvailable(latest) && !latest.singleUse) {
-      res.writeHead(304, { ETag: hashEtag, 'Cache-Control': 'no-cache' });
-      return res.end();
+      if (req.method === 'HEAD' || (await store.recordView(code))) {
+        res.writeHead(304, { ETag: hashEtag, 'Cache-Control': 'no-cache' });
+        return res.end();
+      }
     }
   }
 

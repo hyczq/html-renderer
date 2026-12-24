@@ -217,6 +217,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="sort"/);
     assert.match(myPage.text, /value="updated"/);
     assert.match(myPage.text, /收藏优先/);
+    assert.match(myPage.text, /value="views"/);
+    assert.match(myPage.text, /访问最多/);
     assert.match(myPage.text, /next=%2Fmy/);
     assert.match(myPage.text, /id="status"/);
     assert.match(myPage.text, /3 天内到期/);
@@ -1262,6 +1264,70 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(byUpdatedSecond.json.items[0].code, codes[0]);
     const byStarAgain = await sortClient.json('/api/my?sort=starred&limit=10');
     assert.equal(byStarAgain.json.items[0].code, codes[1]);
+  });
+
+  await t.test('预览次数统计与访问最多排序', async () => {
+    const username = 'views_' + Date.now().toString(36);
+    const viewClient = createClient(baseUrl);
+    const reg = await viewClient.post('/api/register', {
+      username,
+      password: 'test-pass-123',
+    });
+    assert.equal(reg.json.success, true, reg.text);
+
+    const pageA = '<html><head><title>访问统计 A</title></head><body>A</body></html>';
+    const pageB = '<html><head><title>访问统计 B</title></head><body>B</body></html>';
+    const a = await viewClient.post('/generate', { type: 'code', code: pageA, expiry: '7d' });
+    const b = await viewClient.post('/generate', { type: 'code', code: pageB, expiry: '7d' });
+    assert.equal(a.json.success, true, a.text);
+    assert.equal(b.json.success, true, b.text);
+
+    let etagA = '';
+    for (let i = 0; i < 3; i++) {
+      const preview = await viewClient.get('/p/' + a.json.code);
+      assert.equal(preview.status, 200);
+      if (!etagA) etagA = preview.headers.get('etag') || '';
+    }
+    assert.ok(etagA);
+    const previewB = await viewClient.get('/p/' + b.json.code);
+    assert.equal(previewB.status, 200);
+    const headB = await rawRequest('HEAD', baseUrl + '/p/' + b.json.code);
+    assert.equal(headB.status, 200);
+    const cachedA = await rawGet(baseUrl + '/p/' + a.json.code, {
+      'If-None-Match': etagA,
+    });
+    assert.equal(cachedA.status, 304);
+
+    const pageC = '<html><head><title>转单次访问</title></head><body>C</body></html>';
+    const c = await viewClient.post('/generate', { type: 'code', code: pageC, expiry: '7d' });
+    assert.equal(c.json.success, true, c.text);
+    for (let i = 0; i < 2; i++) {
+      const preview = await viewClient.get('/p/' + c.json.code);
+      assert.equal(preview.status, 200);
+    }
+    const toOnce = await viewClient.post('/api/link/expiry', {
+      code: c.json.code,
+      expiry: 'once',
+    });
+    assert.equal(toOnce.json.success, true, toOnce.text);
+    const consumed = await viewClient.get('/p/' + c.json.code);
+    assert.equal(consumed.status, 200);
+    const cRecord = JSON.parse(
+      await fs.readFile(path.join(dataDir, 'pastes', c.json.code + '.json'), 'utf8')
+    );
+    assert.equal(cRecord.views, 3, '转单次时应合并此前的待落盘计数');
+
+    const my = await viewClient.json('/api/my?limit=50');
+    assert.equal(my.json.success, true, my.text);
+    const viewsA = my.json.items.find((item) => item.code === a.json.code);
+    const viewsB = my.json.items.find((item) => item.code === b.json.code);
+    assert.equal(viewsA.views, 4, '304 缓存命中也算成功预览');
+    assert.equal(viewsB.views, 1);
+
+    const sorted = await viewClient.json('/api/my?sort=views&limit=10');
+    assert.equal(sorted.json.success, true, sorted.text);
+    assert.equal(sorted.json.sort, 'views');
+    assert.equal(sorted.json.items[0].code, a.json.code);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {

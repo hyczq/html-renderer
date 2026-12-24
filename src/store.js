@@ -36,6 +36,7 @@ const state = {
   blobRefs: new Map(), // hash -> reference count
 };
 const pendingBlobDeletes = new Map(); // hash -> deleteAfter timestamp
+const pendingViews = new Map(); // code -> unflushed preview count
 let gcTimer = null;
 let expiryTimer = null;
 
@@ -205,6 +206,7 @@ async function loadIndex() {
   state.byAnonHash.clear();
   state.blobRefs.clear();
   pendingBlobDeletes.clear();
+  pendingViews.clear();
 
   const files = await fsp.readdir(config.PASTE_DIR).catch(() => []);
   let loaded = 0;
@@ -415,24 +417,78 @@ async function deletePasteLocked(code) {
 
 /**
  * 原子消耗一次单次链接。并发请求只有一个能拿到记录，其余返回 null。
- * 非单次链接直接返回当前记录，不会写盘。
+ * 非单次链接记录一次待落盘预览并返回当前记录，不会同步写盘。
  */
 async function consumeSingleUse(code) {
   return withLock(async () => {
     const paste = state.pastes.get(code);
     if (!isAvailable(paste)) return null;
-    if (!paste.singleUse) return { ...paste };
+    if (!paste.singleUse) {
+      recordViewLocked(code);
+      return { ...paste };
+    }
+    // 普通链接转单次前可能还有未落盘计数，首次消耗时一并合并。
+    const pending = pendingViews.get(code) || 0;
     const next = {
       ...paste,
-      views: Number(paste.views || 0) + 1,
+      views: Number(paste.views || 0) + pending + 1,
       consumedAt: new Date().toISOString(),
       lastViewedAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
     await writeJsonAtomic(pasteFile(code), next);
     state.pastes.set(code, next);
+    pendingViews.delete(code);
     return { ...next };
   });
+}
+
+/** 预览计数先写入内存，由 /api/my、过期清扫或关闭进程时批量落盘。 */
+function recordViewLocked(code) {
+  if (!code) return;
+  pendingViews.set(code, (pendingViews.get(code) || 0) + 1);
+}
+
+/** 304 等未经过 consumeSingleUse 的成功预览：在锁内确认状态后计数。 */
+async function recordView(code) {
+  return withLock(async () => {
+    const paste = state.pastes.get(code);
+    if (!paste || !isAvailable(paste) || paste.singleUse) return false;
+    recordViewLocked(code);
+    return true;
+  });
+}
+
+async function flushPendingViewsLocked() {
+  if (!pendingViews.size) return 0;
+  let flushed = 0;
+  const viewedAt = new Date().toISOString();
+  for (const [code, count] of [...pendingViews]) {
+    const paste = state.pastes.get(code);
+    if (!paste || !isAvailable(paste)) {
+      pendingViews.delete(code);
+      continue;
+    }
+    const next = {
+      ...paste,
+      views: Number(paste.views || 0) + count,
+      lastViewedAt: viewedAt,
+    };
+    try {
+      await writeJsonAtomic(pasteFile(code), next);
+      state.pastes.set(code, next);
+      pendingViews.delete(code);
+      flushed += count;
+    } catch (e) {
+      console.error('[store] flush views failed', code, e && e.message);
+    }
+  }
+  return flushed;
+}
+
+async function flushPendingViews() {
+  if (!pendingViews.size) return 0;
+  return withLock(() => flushPendingViewsLocked());
 }
 
 /**
@@ -441,6 +497,7 @@ async function consumeSingleUse(code) {
  */
 async function sweepExpired() {
   return withLock(async () => {
+    await flushPendingViewsLocked();
     const now = Date.now();
     let removed = 0;
     for (const paste of [...state.pastes.values()]) {
@@ -585,6 +642,8 @@ module.exports = {
   renamePasteLocked,
   deletePasteLocked,
   consumeSingleUse,
+  recordView,
+  flushPendingViews,
   sweepExpired,
   startExpirySweeper,
   uniqueCode,

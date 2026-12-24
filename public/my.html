@@ -175,6 +175,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
         <option value="name">按名称</option>
         <option value="updated">最近更新</option>
         <option value="starred">收藏优先</option>
+        <option value="views">访问最多</option>
       </select>
       <button class="icon-btn refresh-btn" id="refresh" type="button" title="刷新列表" aria-label="刷新列表"><span class="ico ico-refresh" aria-hidden="true"></span></button>
       <button class="btn btn-ghost btn-sm batch-toggle" id="batchToggle" type="button" aria-pressed="false" aria-label="进入批量模式" title="批量管理"><span class="ico ico-check-circle" aria-hidden="true"></span><span class="hide-sm">批量</span></button>
@@ -468,7 +469,7 @@ function render(){
     var meta=document.createElement("div");meta.className="meta";
     var code=document.createElement("span");code.className="code";code.textContent=x.code;
     meta.appendChild(code);
-    meta.appendChild(document.createTextNode(" "+fmtSize(x.size)+" · "+expiryLabel(x)+" · 创建于 "+fmtDate(x.createdAt)+(x.updatedAt&&x.updatedAt!==x.createdAt?" · 更新于 "+fmtDate(x.updatedAt):"")));
+    meta.appendChild(document.createTextNode(" "+fmtSize(x.size)+" · "+expiryLabel(x)+" · 访问 "+Number(x.views||0)+" 次 · 创建于 "+fmtDate(x.createdAt)+(x.updatedAt&&x.updatedAt!==x.createdAt?" · 更新于 "+fmtDate(x.updatedAt):"")));
     var ib=document.createElement("div");ib.className="ib";
     var pv=document.createElement("a");pv.className="btn btn-ghost btn-sm act";pv.href=previewBase()+"/p/"+encodeURIComponent(x.code);pv.target="_blank";pv.rel="noopener";pv.innerHTML='<span class="ico ico-external" aria-hidden="true"></span>预览';
     var ed=document.createElement("a");ed.className="btn btn-ghost btn-sm act";ed.href="/edit/"+encodeURIComponent(x.code)+"#key="+encodeURIComponent(x.editKey);ed.target="_blank";ed.rel="noopener";ed.innerHTML='<span class="ico ico-code" aria-hidden="true"></span>编辑';
