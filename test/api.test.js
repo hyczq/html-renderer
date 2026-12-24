@@ -241,6 +241,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(editPage.text, /api\/link\/expiry/);
     assert.match(editPage.text, /id="copyHtml"/);
     assert.match(editPage.text, /id="downloadHtml"/);
+    assert.match(editPage.text, /id="draftNotice"/);
+    assert.match(editPage.text, /draftDiffers/);
     assert.equal(editPage.text.includes('有效期在生成时确定，不能修改'), false);
     const themeCss = await client.get('/theme.css');
     assert.equal(themeCss.status, 200);
@@ -2299,6 +2301,22 @@ test('登录 next 回跳只允许同源普通路径', () => {
   assert.equal(run('?next=%2Flogin%2Ffoo'), '/my');
   assert.equal(run('?next=%2Fapi%2Fme'), '/my');
   assert.equal(run('?next=%2Fapi'), '/my');
+});
+
+test('编辑页草稿比较逻辑', () => {
+  const html = require('node:fs').readFileSync(path.join(ROOT, 'public/edit.html'), 'utf8');
+  const match = html.match(/function draftDiffers\(draft,html,name\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'edit page should define draftDiffers');
+  const draftDiffers = new Function(match[0] + '; return draftDiffers;')();
+  assert.equal(draftDiffers(null, 'a', 'x'), false);
+  assert.equal(draftDiffers({ html: 'a', name: 'x' }, 'a', 'x'), false);
+  assert.equal(draftDiffers({ html: 'b', name: 'x' }, 'a', 'x'), true);
+  assert.equal(draftDiffers({ html: 'a', name: 'y' }, 'a', 'x'), true);
+  const keyMatch = html.match(/function keyFingerprint\(value\)\{[\s\S]*?\n\}/);
+  assert.ok(keyMatch, 'edit page should define keyFingerprint');
+  const keyFingerprint = new Function(keyMatch[0] + '; return keyFingerprint;')();
+  assert.notEqual(keyFingerprint('edit-key-a'), keyFingerprint('edit-key-b'));
+  assert.equal(keyFingerprint('same-key'), keyFingerprint('same-key'));
 });
 
 test('异步路由异常会被兜底捕获，服务保持可用', async (t) => {

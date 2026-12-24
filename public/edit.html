@@ -38,6 +38,9 @@
 .ls-msg{margin-top:10px}
 .pw-code{font-family:var(--mono);font-size:15px;font-weight:700;letter-spacing:.12em}
 .editor-card > .notice{margin-bottom:16px}
+.draft-notice{margin-bottom:16px;flex-wrap:wrap}
+.draft-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.draft-state{color:var(--txt3);font-size:11px;white-space:nowrap}
 .code-area{min-height:56vh;min-height:56dvh;font-size:13px;line-height:1.65}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
 .bar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -62,6 +65,9 @@
   .bar-meta{width:100%;justify-content:space-between;margin-left:0;font-size:11px}
   .ls-controls .btn{flex:1 1 100%;min-height:44px}
   .pw-input-wrap{flex:1 1 100%}
+  .draft-actions{width:100%;margin-left:0}
+  .draft-actions .btn{flex:1 1 0;min-height:44px}
+  .draft-state{width:100%;white-space:normal}
 }
 </style>
 </head>
@@ -90,6 +96,14 @@
       </div>
     </div>
     <div class="notice"><span class="ico ico-info" aria-hidden="true"></span><span>修改下面的 HTML 代码，点击“保存”即可立即生效。原链接和编辑密钥保持不变。</span></div>
+    <div class="notice draft-notice" id="draftNotice" role="status" hidden>
+      <span class="ico ico-file" aria-hidden="true"></span>
+      <span id="draftText">发现未保存的本地草稿。</span>
+      <span class="draft-actions">
+        <button class="btn btn-ghost btn-sm" id="draftDiscard" type="button">丢弃</button>
+        <button class="btn btn-primary btn-sm" id="draftRestore" type="button">恢复草稿</button>
+      </span>
+    </div>
     <details class="link-settings" id="linkSettings">
       <summary><span class="ico ico-lock" aria-hidden="true"></span>有效期与访问密码</summary>
       <div class="ls-grid">
@@ -142,6 +156,7 @@
       </div>
       <div class="bar-meta">
         <span class="save-state" id="saveState">加载中...</span>
+        <span class="draft-state" id="draftState" role="status" aria-live="polite"></span>
         <span class="hint"><span id="size" class="size">0 B</span><span> / {{MAX_BYTES_LABEL}} · Ctrl/⌘ + S 保存</span></span>
       </div>
     </div>
@@ -168,6 +183,16 @@ var linkInfo=null;
 var expiryBusy=false,expirySel="never";
 var expiryChips=Array.prototype.slice.call(document.querySelectorAll("#expiryChips .chip"));
 var expirySave=document.getElementById("expirySave");
+function keyFingerprint(value){
+  var h=2166136261,text=String(value||"");
+  for(var i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}
+  return (h>>>0).toString(36);
+}
+var draftKey="html-renderer:draft:"+code+":"+keyFingerprint(key);
+var draftOwner=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+var draftNotice=document.getElementById("draftNotice");
+var draftState=document.getElementById("draftState");
+var pendingDraft=null,draftTimer=null;
 var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
 var warnBytes=Math.floor(maxBytes*0.9);
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -182,8 +207,8 @@ function updateSize(){
   sizeEl.className="size"+(n>maxBytes?" danger":n>warnBytes?" warn":"");
 }
 function updateSaveState(){
-  copyBtn.disabled=!loaded;
-  downloadBtn.disabled=!loaded;
+  copyBtn.disabled=!loaded&&!ta.value;
+  downloadBtn.disabled=!loaded&&!ta.value;
   if(saving){svb.disabled=true;svb.innerHTML='<span class="ico ico-refresh" aria-hidden="true"></span>保存中...';saveState.textContent="保存中...";saveState.className="save-state dirty";return}
   svb.innerHTML=svbDefault;
   if(failed){svb.disabled=true;saveState.textContent="加载失败";saveState.className="save-state danger";return}
@@ -193,6 +218,61 @@ function updateSaveState(){
   else{saveState.textContent="已保存";saveState.className="save-state saved"}
 }
 function fmtDate(v){try{var d=new Date(v);if(isNaN(d))return String(v);function p(n){return n<10?"0"+n:""+n}return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())}catch(e){return String(v)}}
+function draftDiffers(draft,html,name){
+  if(!draft||typeof draft.html!=="string")return false;
+  return draft.html!==html||String(draft.name||"").replace(/\s+/g," ").trim()!==String(name||"").replace(/\s+/g," ").trim();
+}
+function readDraft(){
+  try{
+    var raw=localStorage.getItem(draftKey);
+    if(!raw)return null;
+    var draft=JSON.parse(raw);
+    return draft&&typeof draft.html==="string"?draft:null;
+  }catch(e){return null}
+}
+function clearDraft(force){
+  if(draftTimer){clearTimeout(draftTimer);draftTimer=null}
+  try{
+    if(force)localStorage.removeItem(draftKey);
+    else{
+      var raw=localStorage.getItem(draftKey);
+      if(raw){
+        var stored=JSON.parse(raw);
+        if(!stored||stored.owner===draftOwner)localStorage.removeItem(draftKey);
+      }
+    }
+  }catch(e){}
+  draftNotice.hidden=true;pendingDraft=null;draftState.textContent="";
+}
+function writeDraft(){
+  if(!loaded)return;
+  try{
+    localStorage.setItem(draftKey,JSON.stringify({html:ta.value,name:nm.value,at:Date.now(),owner:draftOwner}));
+    draftState.textContent="草稿已自动保存";
+  }catch(e){
+    draftState.textContent=/quota/i.test((e&&e.name||"")+" "+(e&&e.message||""))
+      ?"草稿空间不足，请手动保存"
+      :"草稿保存失败（本地存储不可用）";
+  }
+}
+function scheduleDraft(){
+  if(!loaded)return;
+  if(draftTimer)clearTimeout(draftTimer);
+  draftTimer=setTimeout(writeDraft,700);
+}
+function offerDraft(draft,message){
+  pendingDraft=draft;
+  document.getElementById("draftText").textContent=message;
+  draftNotice.hidden=false;
+}
+function offerErrorDraft(){
+  var draft=readDraft();
+  if(!draft)return;
+  offerDraft(draft,"页面加载失败，但发现本地草稿"+(draft.at?"（"+fmtDate(draft.at)+"）":"")+"；可恢复后复制或下载。");
+}
+function flushDraft(){
+  if(dirty)writeDraft();
+}
 function setExpirySelection(expiry,focus){
   expirySel=expiry;
   expiryChips.forEach(function(c){
@@ -218,7 +298,11 @@ function renderLinkInfo(syncSelection){
   if(syncSelection)setExpirySelection(linkInfo.expiry||"never",false);
   syncExpiryControls();
 }
-function markDirty(){if(!loaded)return;editVersion++;dirty=true;updateSize();updateSaveState()}
+function markDirty(){
+  if(!loaded)return;
+  editVersion++;dirty=true;updateSize();updateSaveState();
+  draftNotice.hidden=true;pendingDraft=null;scheduleDraft();
+}
 ta.addEventListener("input",markDirty);
 nm.addEventListener("input",markDirty);
 ta.addEventListener("keydown",function(e){
@@ -237,17 +321,21 @@ document.addEventListener("keydown",function(e){
   }
 });
 window.addEventListener("beforeunload",function(e){
-  if(dirty){e.preventDefault();e.returnValue=""}
+  if(dirty){flushDraft();e.preventDefault();e.returnValue=""}
+});
+window.addEventListener("pagehide",flushDraft);
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="hidden")flushDraft();
 });
 function copySecret(text){
   HR.copy(text).then(function(){sts("已复制","success")}).catch(function(){sts("复制失败，请手动选择","error")});
 }
 copyBtn.addEventListener("click",function(){
-  if(!loaded)return;
+  if(!loaded&&!ta.value)return;
   HR.copy(ta.value).then(function(){sts("已复制 HTML","success")}).catch(function(){sts("复制失败，请手动选择","error")});
 });
 downloadBtn.addEventListener("click",function(){
-  if(!loaded)return;
+  if(!loaded&&!ta.value)return;
   var name=(nm.value||code||"page").replace(/[\u0000-\u001f\\/:*?"<>|]+/g,"_").replace(/\s+/g," ").trim().slice(0,60)||code;
   var blob=new Blob([ta.value],{type:"text/html;charset=utf-8"});
   var url=URL.createObjectURL(blob);
@@ -257,15 +345,43 @@ downloadBtn.addEventListener("click",function(){
   setTimeout(function(){URL.revokeObjectURL(url)},1000);
   sts("已开始下载 HTML","success");
 });
+document.getElementById("draftRestore").addEventListener("click",function(){
+  if(!pendingDraft)return;
+  var wasLoaded=loaded;
+  ta.value=pendingDraft.html;nm.value=pendingDraft.name||"";
+  draftNotice.hidden=true;pendingDraft=null;
+  if(wasLoaded){
+    ta.disabled=false;nm.disabled=false;
+    markDirty();writeDraft();draftState.textContent="已恢复草稿";
+    try{ta.focus()}catch(e){}
+  }else{
+    ta.disabled=true;nm.disabled=true;updateSize();updateSaveState();
+    draftState.textContent="已恢复草稿（无法保存，可复制或下载）";
+    try{copyBtn.focus()}catch(e){}
+  }
+  sts("已恢复草稿","success");
+});
+document.getElementById("draftDiscard").addEventListener("click",function(){
+  clearDraft(true);
+  if(loaded){ta.disabled=false;nm.disabled=false;try{ta.focus()}catch(e){}}
+  else{ta.disabled=true;nm.disabled=true;updateSaveState()}
+  draftState.textContent="已丢弃草稿";
+});
 fetch("/api/get?code="+encodeURIComponent(code),{headers:{"X-Edit-Key":key}}).then(function(r){return r.json()}).then(function(d){
   if(d.success){
     ta.value=d.html;nm.value=d.name||"";
+    ta.disabled=false;nm.disabled=false;
     if(d.name)document.title=d.name+" - 编辑";
     loaded=true;dirty=false;failed=false;editVersion=0;document.getElementById("pwReset").disabled=false;document.getElementById("pwOff").disabled=false;updateSize();updateSaveState();linkInfo=d;renderLinkInfo(true);
+    var draft=readDraft();
+    if(draft&&draftDiffers(draft,ta.value,nm.value)){
+      offerDraft(draft,"发现未保存的本地草稿"+(draft.at?"（"+fmtDate(draft.at)+"）":"")+"，请选择恢复或丢弃后再继续编辑。");
+      ta.disabled=true;nm.disabled=true;updateSaveState();
+    }else if(draft){clearDraft(true)}
   }else{
-    failed=true;loaded=false;ta.value="";ta.disabled=true;updateSaveState();sts("加载失败："+(d.error||"未知错误"),"error");
+    failed=true;loaded=false;ta.value="";ta.disabled=true;nm.disabled=true;updateSaveState();offerErrorDraft();sts("加载失败："+(d.error||"未知错误"),"error");
   }
-}).catch(function(){failed=true;loaded=false;ta.value="";ta.disabled=true;updateSaveState();sts("网络错误","error")});
+}).catch(function(){failed=true;loaded=false;ta.value="";ta.disabled=true;nm.disabled=true;updateSaveState();offerErrorDraft();sts("网络错误","error")});
 expiryChips.forEach(function(chip,i){
   chip.addEventListener("click",function(){setExpirySelection(chip.getAttribute("data-expiry"),false)});
   chip.addEventListener("keydown",function(e){
@@ -308,7 +424,7 @@ svb.addEventListener("click",async function(){
     var r=await fetch("/api/save",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code,key:key,html:ta.value,name:nm.value.trim()})});
     var d=await r.json();
     if(d.success){
-      if(editVersion===saveVersion){dirty=false;sts("已保存，刷新预览页可见","success")}
+      if(editVersion===saveVersion){dirty=false;if(d.name!==undefined)nm.value=d.name;clearDraft(false);sts("已保存，刷新预览页可见","success")}
       else{dirty=true;sts("已保存当前版本，但保存期间又有新修改，请再次保存")}
     }
     else sts("保存失败："+(d.error||"未知错误"),"error");
