@@ -185,6 +185,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(home.text, /示例模板/);
     assert.match(home.text, /data-template="blank"/);
     assert.match(home.text, /window\.confirm/);
+    assert.match(home.text, /id="share"/);
 
     for (const page of ['/login', '/my', '/settings', '/recover']) {
       const res = await client.get(page);
@@ -509,6 +510,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const locked = await anon.get('/p/' + code);
     assert.equal(locked.status, 200);
     assert.match(locked.text, /此链接受密码保护/);
+    assert.match(locked.text, /id="pwToggle"/);
+    assert.match(locked.text, /12 小时内无需再次输入密码/);
     assert.equal(locked.text.includes('secret'), false);
 
     // 解锁路径放宽 Origin 校验，其他写接口仍必须拒绝非法来源。

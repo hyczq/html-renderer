@@ -336,10 +336,11 @@ function sr(el,data,isErr){
     '<div class="result-actions">'+
     '<a class="btn btn-primary btn-block" href="'+esc(pv)+'" target="_blank" rel="noopener"><span class="ico ico-external" aria-hidden="true"></span>打开预览</a>'+
     '<button class="btn btn-ghost btn-block" id="call" type="button"><span class="ico ico-copy" aria-hidden="true"></span>复制全部信息</button>'+
+    (navigator.share?'<button class="btn btn-ghost btn-block" id="share" type="button"><span class="ico ico-share" aria-hidden="true"></span>分享链接</button>':'')+
     '</div>'+
     '<p class="hint">'+(window.__loggedIn?'已保存到 <a href="/my">我的页面</a>':'<a href="/login">登录</a>后可保存历史，方便下次查找')+'</p>';
   try{el.scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
-  var c1=inner.querySelector("#c1"),c2=inner.querySelector("#c2"),c3=inner.querySelector("#c3"),call=inner.querySelector("#call");
+  var c1=inner.querySelector("#c1"),c2=inner.querySelector("#c2"),c3=inner.querySelector("#c3"),call=inner.querySelector("#call"),share=inner.querySelector("#share");
   if(c1)c1.addEventListener("click",function(){cp(pv,this)});
   if(c2)c2.addEventListener("click",function(){cp(ed,this)});
   if(c3)c3.addEventListener("click",function(){cp(data.password,this)});
@@ -347,6 +348,19 @@ function sr(el,data,isErr){
     var lines=["预览："+pv,"编辑："+ed,"有效期："+exText];
     if(data.password)lines.push("访问密码："+data.password);
     cp(lines.join("\n"),this);
+  });
+  if(share)share.addEventListener("click",function(){
+    var btn=this;
+    navigator.share({title:data.name||"HTML 预览",url:pv}).catch(function(e){
+      if(e&&e.name==="AbortError")return;
+      HR.toast("系统分享不可用，正在复制链接","info");
+      HR.copy(pv).then(function(){
+        copyButtonFeedback(btn);
+        HR.toast("系统分享不可用，已复制链接","success");
+      }).catch(function(){
+        HR.toast("系统分享不可用，复制失败，请手动复制","error");
+      });
+    });
   });
 }
 function clearInvalid(){

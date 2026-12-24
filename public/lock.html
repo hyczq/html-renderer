@@ -18,8 +18,14 @@
 .lock-card .sub{margin-top:6px;color:var(--txt3);font-size:13px;line-height:1.6}
 .lock-card .notice{margin:16px 0 0;text-align:left}
 .lock-form{margin-top:18px;text-align:left}
-.lock-form .input{margin-bottom:10px;text-align:center;letter-spacing:.18em}
+.lock-form .input{text-align:center;letter-spacing:.18em}
+.lock-form .pw-wrap{position:relative;margin-bottom:10px}
+.lock-form .pw-wrap .input{width:100%;padding-right:50px;padding-left:50px}
 .lock-form .btn{min-height:46px}
+.eye-btn{position:absolute;top:50%;right:4px;display:flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border:none;border-radius:10px;background:transparent;color:var(--txt3);line-height:1;cursor:pointer;transform:translateY(-50%)}
+.eye-btn:hover{background:var(--tab);color:var(--txt2)}
+.eye-btn .ico{width:18px;height:18px}
+.lock-note{margin-top:12px;color:var(--txt3);font-size:12px;line-height:1.6}
 .lock-foot{margin-top:16px;color:var(--txt3);font-size:12px;line-height:1.6}
 .lock-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;color:var(--txt2)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -49,12 +55,28 @@
       {{ERROR_BLOCK}}
       <form class="lock-form" method="post" action="/p/{{CODE}}">
         <label class="sr-only" for="password">访问密码</label>
-        <input class="input" id="password" name="password" type="password" maxlength="64" placeholder="输入访问密码" autocomplete="current-password" autofocus required>
+        <div class="pw-wrap">
+          <input class="input" id="password" name="password" type="password" maxlength="64" placeholder="输入访问密码" autocomplete="current-password" autofocus required aria-describedby="lockNote">
+          <button class="eye-btn" id="pwToggle" type="button" aria-label="显示密码"><span class="ico ico-eye" aria-hidden="true"></span></button>
+        </div>
         <button class="btn btn-primary btn-block" type="submit">解锁访问</button>
       </form>
+      <p class="lock-note" id="lockNote">解锁成功后，本设备 12 小时内无需再次输入密码。</p>
       <p class="lock-foot">密码由链接创建者设置。若已遗忘，请联系创建者重置密码。</p>
     </main>
   </div>
 </div>
+<script>
+(function(){
+  var input=document.getElementById("password"),toggle=document.getElementById("pwToggle");
+  if(!input||!toggle)return;
+  toggle.addEventListener("click",function(){
+    var show=input.type==="password";
+    input.type=show?"text":"password";
+    toggle.setAttribute("aria-label",show?"隐藏密码":"显示密码");
+    toggle.innerHTML='<span class="ico '+(show?"ico-eye-off":"ico-eye")+'" aria-hidden="true"></span>';
+  });
+})();
+</script>
 </body>
 </html>
