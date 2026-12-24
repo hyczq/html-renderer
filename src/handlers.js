@@ -557,6 +557,13 @@ async function handleGenerate(req, res, user, anonId) {
   if (!expiry) return sendJson(res, { success: false, error: '有效期选项无效' });
   const password = parsePasswordInput(body);
   if (password.error) return sendJson(res, { success: false, error: password.error });
+  let alias = null;
+  if (body.alias !== undefined && body.alias !== null && String(body.alias).trim() !== '') {
+    alias = String(body.alias).trim();
+    if (!CODE_RE.test(alias)) {
+      return sendJson(res, { success: false, error: '自定义编码需 4-32 位字母或数字' });
+    }
+  }
 
   let html;
   if (type === 'url') {
@@ -601,7 +608,7 @@ async function handleGenerate(req, res, user, anonId) {
 
   // 密码链接与单次链接不复用；其余按剩余有效期判断，避免复用“快过期”的旧链接。
   function reusable(list) {
-    if (password.plain || expiry === 'once') return null;
+    if (alias || password.plain || expiry === 'once') return null;
     return list.find((item) => canReusePaste(item, expiry, now)) || null;
   }
 
@@ -641,7 +648,13 @@ async function handleGenerate(req, res, user, anonId) {
         const existing = reusable(store.findAnonPastesByHash(anonId, hash));
         if (existing) return { reused: existing };
       }
-      const code = await store.uniqueCode();
+      let code;
+      if (alias) {
+        if (store.getPaste(alias)) return { conflict: true };
+        code = alias;
+      } else {
+        code = await store.uniqueCode();
+      }
       const editKey = store.newCode(16);
       const paste = await store.createPasteLocked({
         code,
@@ -664,6 +677,9 @@ async function handleGenerate(req, res, user, anonId) {
       return { paste };
     });
 
+    if (created.conflict) {
+      return sendJson(res, { success: false, error: '该自定义编码已被占用，请更换' });
+    }
     if (created.reused) return reusedResponse(created.reused);
     return sendJson(res, {
       success: true,

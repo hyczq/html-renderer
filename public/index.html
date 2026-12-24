@@ -70,6 +70,7 @@
 .pw-custom{width:auto;min-width:172px;padding:9px 12px;font-size:12.5px}
 .gen-modal-card{max-width:520px;max-height:calc(100vh - 40px);overflow:auto}
 .modal-options{margin:16px 0 0;padding:12px 14px}
+.alias-field{margin:14px 0 0}
 #genModal [hidden]{display:none!important}
 #genModal .modal-actions{margin-top:18px}
 #genModalError{margin-top:12px}
@@ -226,6 +227,11 @@
       </div>
       <p class="hint" id="expiryHint">默认 7 天，过期后平台自动删除且无法恢复；生成后仍可在编辑页或“我的页面”调整。</p>
     </div>
+    <div class="field alias-field">
+      <label for="aliasInput">自定义编码（可选）</label>
+      <input class="input" id="aliasInput" maxlength="32" placeholder="例如 demo2026（4-32 位字母或数字）" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p class="hint">链接将变为 /p/你的编码；不能与已有编码重复。</p>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" id="genCancel" type="button">取消</button>
       <button class="btn btn-primary" id="genConfirm" type="button"><span class="ico ico-sparkles" aria-hidden="true"></span>生成链接</button>
@@ -344,7 +350,7 @@ function sr(el,data,isErr){
   });
 }
 function clearInvalid(){
-  ["urlInput","codeInput","pageName","pwCustom"].forEach(function(id){
+  ["urlInput","codeInput","pageName","pwCustom","aliasInput"].forEach(function(id){
     var el=document.getElementById(id);
     if(el)HR.setInvalid(el,false);
   });
@@ -361,6 +367,17 @@ function showGenError(msg){
 }
 function buildOptions(){
   var o={expiry:curExpiry};
+  var aliasInput=document.getElementById("aliasInput");
+  var alias=aliasInput?aliasInput.value.trim():"";
+  if(alias){
+    if(!/^[A-Za-z0-9]{4,32}$/.test(alias)){
+      showGenError("自定义编码需 4-32 位字母或数字");
+      HR.setInvalid(aliasInput,true);
+      try{aliasInput.focus()}catch(e){}
+      return null;
+    }
+    o.alias=alias;
+  }
   var t=document.getElementById("pwToggle");
   if(!t||!t.checked)return o;
   var mode=document.getElementById("pwMode").value;
@@ -469,6 +486,13 @@ if(pwShow)pwShow.addEventListener("click",function(){
   pwShow.innerHTML='<span class="ico '+(show?"ico-eye-off":"ico-eye")+'" aria-hidden="true"></span>'+(show?"隐藏":"显示");
 });
 if(pwCustom)pwCustom.addEventListener("input",function(){HR.setInvalid(pwCustom,false);showGenError("")});
+var aliasInputEl=document.getElementById("aliasInput");
+if(aliasInputEl){
+  aliasInputEl.addEventListener("input",function(){HR.setInvalid(aliasInputEl,false);showGenError("")});
+  aliasInputEl.addEventListener("keydown",function(e){
+    if(e.key==="Enter"){e.preventDefault();document.getElementById("genConfirm").click()}
+  });
+}
 syncPassword();
 function nm(){return document.getElementById("pageName").value.trim()}
 ["urlInput","codeInput"].forEach(function(id){
@@ -518,6 +542,7 @@ document.getElementById("genConfirm").addEventListener("click",async function(){
   try{msg=await gl(payload,document.getElementById("genResult"))}catch(e){msg="网络错误，请重试"}
   genBusy=false;btn.disabled=false;btn.innerHTML=old;
   if(msg){showGenError(msg);return}
+  document.getElementById("aliasInput").value="";
   closeGenModal(true);
   try{document.getElementById("genResult").scrollIntoView({behavior:"smooth",block:"nearest"})}catch(e){}
 });

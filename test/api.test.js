@@ -178,6 +178,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     // 有效期与访问密码在点击生成后弹出的设置弹窗中，而不是首页表单内。
     assert.match(home.text, /id="genModal"/);
     assert.match(home.text, /id="genConfirm"/);
+    assert.match(home.text, /id="aliasInput"/);
+    assert.match(home.text, /自定义编码/);
     assert.equal((home.text.match(/id="expiryChips"/g) || []).length, 1);
     assert.match(home.text, /生成后仍可随时调整/);
     assert.match(home.text, /示例模板/);
@@ -713,6 +715,58 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(resurrect.json.success, false);
     const stillGone = await anon.get('/p/' + code);
     assert.equal(stillGone.status, 404);
+  });
+
+  await t.test('支持自定义链接编码并保证唯一', async () => {
+    const alias =
+      'd' +
+      Date.now().toString(36) +
+      Math.random().toString(36).slice(2, 6).replace(/[^a-z0-9]/g, '');
+    const page = '<html><head><title>自定义编码</title></head><body>alias page</body></html>';
+    const gen = await client.post('/generate', {
+      type: 'code',
+      code: page,
+      alias,
+    });
+    assert.equal(gen.json.success, true, gen.text);
+    assert.equal(gen.json.code, alias);
+    assert.equal(gen.json.reused, false);
+
+    const preview = await client.get('/p/' + alias);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.text, page);
+    const got = await client.json('/api/get?code=' + encodeURIComponent(alias) + '&key=' + gen.json.editKey);
+    assert.equal(got.json.success, true, got.text);
+    assert.equal(got.json.html, page);
+    const editPage = await client.get('/edit/' + alias);
+    assert.equal(editPage.status, 200);
+
+    const duplicate = await anon.post('/generate', {
+      type: 'code',
+      code: '<html><body>another alias</body></html>',
+      alias,
+    });
+    assert.equal(duplicate.json.success, false);
+    assert.match(duplicate.json.error, /已被占用/);
+
+    const invalid = await client.post('/generate', {
+      type: 'code',
+      code: '<html><body>bad alias</body></html>',
+      alias: 'bad-alias',
+    });
+    assert.equal(invalid.json.success, false);
+    assert.match(invalid.json.error, /自定义编码/);
+    const tooShort = await client.post('/generate', {
+      type: 'code',
+      code: '<html><body>short alias</body></html>',
+      alias: 'abc',
+    });
+    assert.equal(tooShort.json.success, false);
+
+    const my = await client.json('/api/my?limit=200&q=' + encodeURIComponent(alias));
+    assert.equal(my.json.success, true, my.text);
+    assert.equal(my.json.items.length, 1);
+    assert.equal(my.json.items[0].code, alias);
   });
 
   await t.test('批量删除与批量调整有效期仅作用于本人链接', async () => {
