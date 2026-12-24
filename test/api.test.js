@@ -222,6 +222,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /id="batchToggle"/);
     assert.match(myPage.text, /id="batchBar"/);
     assert.match(myPage.text, /id="batchAll"/);
+    assert.match(myPage.text, /id="batchStar"/);
     assert.match(myPage.text, /即将到期/);
     assert.match(myPage.text, /批量调整有效期/);
     assert.match(myPage.text, /最多 200 个/);
@@ -1116,6 +1117,98 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
       starred: true,
     });
     assert.equal(gone.json.success, false, '已消费的单次链接不可收藏');
+  });
+
+  await t.test('批量收藏仅作用于本人有效链接', async () => {
+    const username = 'batchstar_' + Date.now().toString(36);
+    const batchClient = createClient(baseUrl);
+    const reg = await batchClient.post('/api/register', {
+      username,
+      password: 'test-pass-123',
+    });
+    assert.equal(reg.json.success, true, reg.text);
+
+    const codes = [];
+    for (let i = 0; i < 2; i++) {
+      const page = `<html><head><title>批量收藏 ${i}</title></head><body>${i}</body></html>`;
+      const gen = await batchClient.post('/generate', {
+        type: 'code',
+        code: page,
+        expiry: '7d',
+      });
+      assert.equal(gen.json.success, true, gen.text);
+      codes.push(gen.json.code);
+    }
+
+    const otherClient = createClient(baseUrl);
+    const otherReg = await otherClient.post('/api/register', {
+      username: 'batchstar_other_' + Date.now().toString(36),
+      password: 'test-pass-123',
+    });
+    assert.equal(otherReg.json.success, true, otherReg.text);
+    const otherPage =
+      '<html><head><title>批量收藏他人</title></head><body>other</body></html>';
+    const otherGen = await otherClient.post('/generate', {
+      type: 'code',
+      code: otherPage,
+      expiry: '7d',
+    });
+    assert.equal(otherGen.json.success, true, otherGen.text);
+
+    const unauth = await anon.post('/api/batch', {
+      action: 'star',
+      codes: [codes[0]],
+      starred: true,
+    });
+    assert.equal(unauth.json.success, false);
+    assert.equal(unauth.json.needLogin, true);
+
+    const invalid = await batchClient.post('/api/batch', {
+      action: 'star',
+      codes,
+      starred: 'yes',
+    });
+    assert.equal(invalid.json.success, false);
+    assert.match(invalid.json.error, /收藏状态无效/);
+
+    const missing = await batchClient.post('/api/batch', {
+      action: 'star',
+      codes,
+    });
+    assert.equal(missing.json.success, false);
+    assert.match(missing.json.error, /收藏状态无效/);
+
+    const starred = await batchClient.post('/api/batch', {
+      action: 'star',
+      codes: [...codes, otherGen.json.code],
+      starred: true,
+    });
+    assert.equal(starred.json.success, true, starred.text);
+    assert.equal(starred.json.requested, 3);
+    assert.equal(starred.json.affected, 2);
+    assert.equal(starred.json.skipped, 1);
+    assert.equal(starred.json.starred, true);
+
+    const my = await batchClient.json('/api/my?limit=50');
+    assert.equal(my.json.success, true, my.text);
+    assert.equal(my.json.stats.starred, 2);
+    assert.ok(my.json.items.every((item) => item.starred === true));
+
+    const otherMy = await otherClient.json('/api/my?limit=50');
+    assert.equal(otherMy.json.success, true, otherMy.text);
+    assert.equal(otherMy.json.items[0].starred, false);
+
+    const unstarred = await batchClient.post('/api/batch', {
+      action: 'star',
+      codes,
+      starred: false,
+    });
+    assert.equal(unstarred.json.success, true, unstarred.text);
+    assert.equal(unstarred.json.affected, 2);
+    assert.equal(unstarred.json.starred, false);
+    const after = await batchClient.json('/api/my?status=starred');
+    assert.equal(after.json.matched, 0);
+    assert.equal(after.json.stats.starred, 0);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {

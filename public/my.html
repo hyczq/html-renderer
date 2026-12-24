@@ -115,7 +115,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   .batch-actions{width:100%}
   .batch-actions .btn{flex:1 1 auto;min-height:44px}
   body.batch-open .page{padding-bottom:210px}
-  body.batch-open .toast{bottom:calc(126px + env(safe-area-inset-bottom))}
+  body.batch-open .toast{bottom:calc(210px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
   .stats{grid-template-columns:1fr}
@@ -202,6 +202,7 @@ body.batch-open .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
   <span class="batch-info" id="batchInfo" aria-live="polite">请选择要处理的页面（最多 200 个）</span>
   <div class="batch-actions">
     <button class="btn btn-ghost btn-sm" id="batchAll" type="button">全选已加载</button>
+    <button class="btn btn-ghost btn-sm" id="batchStar" type="button" disabled><span class="ico ico-star" aria-hidden="true"></span>收藏</button>
     <button class="btn btn-ghost btn-sm" id="batchExpiry" type="button" disabled><span class="ico ico-clock" aria-hidden="true"></span>调整有效期</button>
     <button class="btn btn-danger btn-sm" id="batchDelete" type="button" disabled><span class="ico ico-trash" aria-hidden="true"></span>删除</button>
     <button class="btn btn-primary btn-sm" id="batchDone" type="button">完成</button>
@@ -317,6 +318,11 @@ function updateBatchUI(){
   var n=batchSelected.size;
   document.getElementById("batchInfo").textContent=n?("已选择 "+n+" / "+BATCH_LIMIT+" 个页面"):"请选择要处理的页面（最多 "+BATCH_LIMIT+" 个）";
   var busy=batchBusy||loading;
+  var selectedItems=all.filter(function(x){return batchSelected.has(x.code)});
+  var allStarred=selectedItems.length>0&&selectedItems.every(function(x){return x.starred});
+  var batchStar=document.getElementById("batchStar");
+  batchStar.disabled=busy||!n;
+  batchStar.innerHTML='<span class="ico ico-star" aria-hidden="true"></span>'+(allStarred?"取消收藏":"收藏");
   document.getElementById("batchExpiry").disabled=busy||!n;
   document.getElementById("batchDelete").disabled=busy||!n;
   var allBtn=document.getElementById("batchAll");
@@ -351,7 +357,7 @@ function toggleStar(x,btn){
       btn.setAttribute("aria-pressed",x.starred?"true":"false");
       btn.setAttribute("aria-label",x.starred?"取消收藏":"收藏页面");
       btn.title=x.starred?"取消收藏":"收藏页面";
-      loadStats();
+      loadStats();updateBatchUI();
       toast(x.starred?"已收藏":"已取消收藏","success");
     }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){
       btn.disabled=false;
@@ -620,6 +626,21 @@ function saveExpiry(){
       updateBatchUI();
     });
 }
+function batchSetStar(btn){
+  if(!batchSelected.size||batchBusy)return;
+  var selectedItems=all.filter(function(x){return batchSelected.has(x.code)});
+  var allStarred=selectedItems.length>0&&selectedItems.every(function(x){return x.starred});
+  var next=!allStarred;
+  batchBusy=true;updateBatchUI();
+  fetch("/api/batch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"star",codes:Array.from(batchSelected),starred:next})})
+    .then(function(r){return r.json()}).then(function(d){
+      if(!d.success){toast(d.error||"操作失败","error");return}
+      toast((d.starred?"已收藏 ":"已取消收藏 ")+d.affected+" 个页面"+(d.skipped?"，跳过 "+d.skipped+" 个":""),"success");
+      batchSelected.clear();updateBatchUI();load(true);
+    }).catch(function(){toast("网络错误，请重试","error")}).finally(function(){
+      batchBusy=false;updateBatchUI();
+    });
+}
 function openRename(x,btn){
   renameTarget=x;renameTrigger=btn||null;
   var m=document.getElementById("modal"),inp=document.getElementById("mname");
@@ -801,6 +822,7 @@ document.getElementById("batchAll").addEventListener("click",function(){
 });
 document.getElementById("batchExpiry").addEventListener("click",function(){openBatchExpiry(this)});
 document.getElementById("batchDelete").addEventListener("click",function(){openBatchDelete(this)});
+document.getElementById("batchStar").addEventListener("click",function(){batchSetStar(this)});
 document.getElementById("pwNewToggle").addEventListener("click",function(){
   var inp=document.getElementById("pwNew");var show=inp.type==="password";inp.type=show?"text":"password";setPwToggle(show);inp.focus();
 });

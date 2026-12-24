@@ -434,7 +434,7 @@ async function handleBatch(req, res, user) {
     return sendBodyError(res, req, e);
   }
   const action = String(body.action || '');
-  if (action !== 'delete' && action !== 'expiry') {
+  if (action !== 'delete' && action !== 'expiry' && action !== 'star') {
     return sendJson(res, { success: false, error: '不支持的批量操作' });
   }
   if (!Array.isArray(body.codes)) {
@@ -451,6 +451,7 @@ async function handleBatch(req, res, user) {
 
   let expiry = null;
   let tier = null;
+  let starred = null;
   if (action === 'expiry') {
     if (body.expiry === undefined || body.expiry === null || body.expiry === '') {
       return sendJson(res, { success: false, error: '请选择有效期' });
@@ -458,6 +459,11 @@ async function handleBatch(req, res, user) {
     expiry = normalizeExpiry(body.expiry);
     if (!expiry) return sendJson(res, { success: false, error: '有效期选项无效' });
     tier = config.LINK_EXPIRY[expiry];
+  } else if (action === 'star') {
+    if (typeof body.starred !== 'boolean') {
+      return sendJson(res, { success: false, error: '收藏状态无效' });
+    }
+    starred = body.starred;
   }
 
   try {
@@ -474,8 +480,13 @@ async function handleBatch(req, res, user) {
           affected++;
           continue;
         }
-        // 已过期或已消费的链接不可通过批量调整有效期复活。
+        // 已过期或已消费的链接不可通过批量操作复活或收藏。
         if (!store.isAvailable(paste)) continue;
+        if (action === 'star') {
+          await store.updatePasteLocked(code, { starred });
+          affected++;
+          continue;
+        }
         await store.updatePasteLocked(code, {
           expiry,
           expiresAt,
@@ -494,6 +505,7 @@ async function handleBatch(req, res, user) {
       skipped: codes.length - outcome.affected,
       stats: outcome.stats,
       ...(action === 'expiry' ? { expiry } : {}),
+      ...(action === 'star' ? { starred } : {}),
     });
   } catch (e) {
     console.error('[batch] failed', e);
