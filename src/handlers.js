@@ -276,7 +276,8 @@ async function handleLogoutAll(req, res, user) {
     await auth.logoutAll(user.id);
     res.setHeader('Set-Cookie', auth.clearSessionCookie(req));
     return sendJson(res, { success: true });
-  } catch {
+  } catch (e) {
+    console.error('[logout-all] failed', e);
     return sendJson(res, { success: false, error: '操作失败，请重试' });
   }
 }
@@ -330,7 +331,8 @@ async function handleRecover(req, res) {
       auth.sessionCookie(req, auth.issueSession(user.id, user.sessionEpoch || 0))
     );
     return sendJson(res, { success: true });
-  } catch {
+  } catch (e) {
+    console.error('[recover] unexpected failure', e);
     return sendJson(res, { success: false, error: '恢复码无效或已使用' });
   }
 }
@@ -673,11 +675,29 @@ async function handleGenerate(req, res, user, anonId) {
   if (size > config.MAX_BYTES) {
     return sendJson(res, { success: false, error: `内容过大，最大 ${config.MAX_BYTES_LABEL}` });
   }
+  return handleGenerateContent(res, {
+    user,
+    anonId,
+    type,
+    url: body.url,
+    html,
+    size,
+    expiry,
+    password,
+    alias,
+    name: body.name,
+  });
+}
+
+async function handleGenerateContent(res, input) {
+  const { user, anonId, type, html, size, expiry, password, alias, name } = input;
 
   const hash = store.sha256(html);
-  const explicitName = store.cleanName(body.name);
+  const explicitName = store.cleanName(name);
   const derivedName =
-    explicitName || store.extractTitle(html) || (type === 'url' ? store.urlHost(body.url) : '');
+    explicitName ||
+    store.extractTitle(html) ||
+    (type === 'url' ? store.urlHost(input.url) : '');
 
   const tier = config.LINK_EXPIRY[expiry];
   const now = Date.now();
@@ -752,7 +772,7 @@ async function handleGenerate(req, res, user, anonId) {
         html,
         editKey,
         type,
-        sourceUrl: type === 'url' ? String(body.url) : undefined,
+        sourceUrl: type === 'url' ? String(input.url) : undefined,
         size,
         expiry,
         expiresAt,
