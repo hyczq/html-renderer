@@ -191,8 +191,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
       const res = await client.get(page);
       assert.equal(res.status, 200, page);
       assert.match(res.text, /测试渲染器/, page);
-      assert.match(res.text, /href="\/theme\.css"/, page);
-      assert.match(res.text, /src="\/theme\.js"/, page);
+      assert.match(res.text, /href="\/theme\.css\?v=[A-Za-z0-9_-]+"/, page);
+      assert.match(res.text, /src="\/theme\.js\?v=[A-Za-z0-9_-]+"/, page);
     }
     // 登录/注册必须只显示当前标签对应的面板，避免两个表单同时出现。
     const loginPage = await client.get('/login');
@@ -263,6 +263,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const themeCss = await client.get('/theme.css');
     assert.equal(themeCss.status, 200);
     assert.match(String(themeCss.headers.get('content-type')), /text\/css/, 'theme.css content type');
+    assert.match(String(themeCss.headers.get('cache-control') || ''), /max-age=31536000, immutable/);
+    assert.equal(String(themeCss.headers.get('vary') || ''), 'Accept-Encoding');
     assert.match(themeCss.text, /\.topbar/);
     assert.match(themeCss.text, /\[data-theme="dark"\]/);
     assert.match(themeCss.text, /\.modal-danger/);
@@ -1543,7 +1545,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(String(res.headers.get('content-type')), /text\/html/);
     assert.match(res.text, /class="card error-card"/);
     assert.match(res.text, /页面不存在或已过期/);
-    assert.match(res.text, /href="\/theme\.css"/);
+    assert.match(res.text, /href="\/theme\.css\?v=[A-Za-z0-9_-]+"/);
 
     const missing = await client.get('/p/ZZZZZZZZ');
     assert.equal(missing.status, 404);

@@ -88,18 +88,29 @@ const STATIC_ASSETS = {
   '/theme.css': {
     body: config.themeCss,
     contentType: 'text/css;charset=UTF-8',
-    cacheControl: 'public, max-age=300',
+    cacheControl: 'public, max-age=31536000, immutable',
   },
   '/theme.js': {
     body: config.themeJs,
     contentType: 'text/javascript;charset=UTF-8',
-    cacheControl: 'public, max-age=300',
+    cacheControl: 'public, max-age=31536000, immutable',
   },
 };
 for (const asset of Object.values(STATIC_ASSETS)) {
   // 同一份内容会按 Accept-Encoding 返回不同表示，因此使用弱 ETag。
   const hash = crypto.createHash('sha256').update(asset.body).digest('base64url').slice(0, 22);
   asset.etag = 'W/"' + hash + '"';
+}
+function assetVersion(body) {
+  return crypto.createHash('sha256').update(body).digest('base64url').slice(0, 10);
+}
+const ASSET_VERSIONS = {
+  '/theme.css': assetVersion(config.themeCss),
+  '/theme.js': assetVersion(config.themeJs),
+};
+function versionedAsset(pathname) {
+  const version = ASSET_VERSIONS[pathname];
+  return version ? pathname + '?v=' + version : pathname;
 }
 
 function etagMatches(header, etag) {
@@ -240,6 +251,8 @@ function renderVars(extra = {}) {
     DEFAULT_EXPIRY: config.DEFAULT_LINK_EXPIRY,
     MAX_BYTES: config.MAX_BYTES,
     MAX_BYTES_LABEL: config.MAX_BYTES_LABEL,
+    THEME_CSS: versionedAsset('/theme.css'),
+    THEME_JS: versionedAsset('/theme.js'),
     ...extra,
   };
 }
