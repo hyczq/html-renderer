@@ -241,8 +241,8 @@
 <script>
 (function(){
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
-var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
-var maxBytesLabel=(document.querySelector('meta[name="max-paste-label"]')||{}).content||"2MB";
+var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||20971520;
+var maxBytesLabel=(document.querySelector('meta[name="max-paste-label"]')||{}).content||"20MB";
 function copyButtonFeedback(btn){
   if(!btn)return;
   if(btn._copyTimer)clearTimeout(btn._copyTimer);

@@ -445,7 +445,8 @@ async function consumeSingleUse(code) {
       return { ...paste };
     }
     // 普通链接转单次前可能还有未落盘计数，首次消耗时一并合并。
-    const pending = pendingViews.get(code) || 0;
+    const pendingEntry = pendingViews.get(code);
+    const pending = pendingEntry ? Number(pendingEntry.count || 0) : 0;
     const next = {
       ...paste,
       views: Number(paste.views || 0) + pending + 1,
@@ -463,7 +464,14 @@ async function consumeSingleUse(code) {
 /** 预览计数先写入内存，由 /api/my、过期清扫或关闭进程时批量落盘。 */
 function recordViewLocked(code) {
   if (!code) return;
-  pendingViews.set(code, (pendingViews.get(code) || 0) + 1);
+  const now = Date.now();
+  const entry = pendingViews.get(code);
+  if (entry) {
+    entry.count = Number(entry.count || 0) + 1;
+    entry.at = now;
+  } else {
+    pendingViews.set(code, { count: 1, at: now });
+  }
 }
 
 /** 304 等未经过 consumeSingleUse 的成功预览：在锁内确认状态后计数。 */
@@ -479,8 +487,12 @@ async function recordView(code) {
 async function flushPendingViewsLocked() {
   if (!pendingViews.size) return 0;
   let flushed = 0;
-  const viewedAt = new Date().toISOString();
-  for (const [code, count] of [...pendingViews]) {
+  for (const [code, entry] of [...pendingViews]) {
+    const count = Number(entry && entry.count ? entry.count : 0);
+    if (!count) {
+      pendingViews.delete(code);
+      continue;
+    }
     const paste = state.pastes.get(code);
     if (!paste || !isAvailable(paste)) {
       pendingViews.delete(code);
@@ -489,7 +501,7 @@ async function flushPendingViewsLocked() {
     const next = {
       ...paste,
       views: Number(paste.views || 0) + count,
-      lastViewedAt: viewedAt,
+      lastViewedAt: new Date(entry.at || Date.now()).toISOString(),
     };
     try {
       await writeJsonAtomic(pasteFile(code), next);

@@ -396,7 +396,7 @@ async function handleMy(req, res, url, user) {
   }
   const rawSort = String(url.searchParams.get('sort') || '').trim().toLowerCase();
   const sort = rawSort || 'newest';
-  if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred', 'views'].includes(sort)) {
+  if (!['newest', 'oldest', 'name', 'expiring', 'updated', 'starred', 'views', 'viewed'].includes(sort)) {
     return sendJson(res, { success: false, error: '排序方式无效' });
   }
   const pastes = store.listUserPastes(user.id);
@@ -406,6 +406,7 @@ async function handleMy(req, res, url, user) {
     name: p.name || '',
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
+    lastViewedAt: p.lastViewedAt || null,
     size: Number(p.size || 0),
     type: p.type || 'code',
     sourceUrl: p.sourceUrl || null,
@@ -446,6 +447,11 @@ async function handleMy(req, res, url, user) {
     const ts = Date.parse(item.expiresAt);
     return Number.isFinite(ts) ? ts : Infinity;
   };
+  const viewedTime = (item) => {
+    if (!item.lastViewedAt) return 0;
+    const ts = Date.parse(item.lastViewedAt);
+    return Number.isFinite(ts) ? ts : 0;
+  };
   if (sort === 'oldest') {
     filtered.sort((a, b) =>
       String(a.createdAt).localeCompare(String(b.createdAt)) || a.code.localeCompare(b.code)
@@ -475,6 +481,8 @@ async function handleMy(req, res, url, user) {
     );
   } else if (sort === 'views') {
     filtered.sort((a, b) => Number(b.views || 0) - Number(a.views || 0) || byNewest(a, b));
+  } else if (sort === 'viewed') {
+    filtered.sort((a, b) => viewedTime(b) - viewedTime(a) || byNewest(a, b));
   } else {
     filtered.sort(byNewest);
   }

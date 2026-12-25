@@ -13,7 +13,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const BRAND = process.env.BRAND_NAME || 'HTML 渲染器';
-const MAX_BYTES = Number(process.env.MAX_PASTE_BYTES || 2 * 1024 * 1024);
+const MAX_BYTES = Number(process.env.MAX_PASTE_BYTES || 20 * 1024 * 1024);
 const MAX_BODY = MAX_BYTES + 1024 * 1024;
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const FETCH_TIMEOUT_MS = Number(process.env.FETCH_TIMEOUT_MS || 12000);
@@ -52,7 +52,7 @@ if (!Number.isInteger(MAX_BYTES) || MAX_BYTES < 1024) {
   throw new Error('MAX_PASTE_BYTES 必须是大于等于 1024 的整数');
 }
 
-/** 供页面提示和错误信息复用的可读大小上限，例如 2097152 -> 2MB。 */
+/** 供页面提示和错误信息复用的可读大小上限，例如 20971520 -> 20MB。 */
 function formatByteLimit(bytes) {
   const mb = bytes / (1024 * 1024);
   if (mb >= 1) return Math.round(mb * 10) / 10 + 'MB';

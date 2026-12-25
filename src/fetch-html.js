@@ -23,7 +23,7 @@ const {
 } = require('./config');
 
 const MAX_REDIRECTS = 5;
-const MAX_COMPRESSED_BYTES = Math.max(MAX_BYTES * 4, 8 * 1024 * 1024);
+const MAX_COMPRESSED_BYTES = Math.min(MAX_BYTES, 8 * 1024 * 1024);
 
 const BLOCKED_HOST_SUFFIX = ['.local', '.internal', '.localhost', '.home.arpa', '.lan'];
 

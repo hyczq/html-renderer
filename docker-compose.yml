@@ -14,7 +14,7 @@ services:
       DATA_DIR: "/data"
       BRAND_NAME: "${BRAND_NAME:-HTML 渲染器}"
       TRUST_PROXY: "${TRUST_PROXY:-1}"
-      MAX_PASTE_BYTES: "${MAX_PASTE_BYTES:-2097152}"
+      MAX_PASTE_BYTES: "${MAX_PASTE_BYTES:-20971520}"
       FETCH_TIMEOUT_MS: "${FETCH_TIMEOUT_MS:-12000}"
       URL_FETCH_ENABLED: "${URL_FETCH_ENABLED:-1}"
       FETCH_ALLOWED_PORTS: "${FETCH_ALLOWED_PORTS:-80,443}"
@@ -23,7 +23,7 @@ services:
       LINK_SWEEP_INTERVAL_MS: "${LINK_SWEEP_INTERVAL_MS:-60000}"
       PREVIEW_ORIGIN: "${PREVIEW_ORIGIN:-}"
       PREVIEW_SANDBOX: "${PREVIEW_SANDBOX:-}"
-    mem_limit: 128m
+    mem_limit: 512m
     pids_limit: 128
     security_opt:
       - no-new-privileges:true

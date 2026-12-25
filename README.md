@@ -26,7 +26,7 @@
 | 🌐 从 URL | 服务端抓取远程 HTML 并保存（GitHub raw / 任意静态页） |
 | 📝 粘贴代码 | 直接保存粘贴的 HTML |
 | 🧩 示例模板 | 首页“粘贴代码”提供空白页 / 个人主页 / 产品落地页模板，一键填入后继续修改 |
-| 📤 上传文件 | 浏览器读取 `.html/.htm` 后提交（≤ `MAX_PASTE_BYTES`，默认 2 MB） |
+| 📤 上传文件 | 浏览器读取 `.html/.htm` 后提交（≤ `MAX_PASTE_BYTES`，默认 20 MB） |
 | ⏳ 灵活有效期 | 生成时可选单次 / 1 天 / 7 天 / 30 天 / 1 年 / 永久，默认 7 天；创建后可在编辑页或“我的页面”随时调整；到期自动删除 |
 | 🔒 访问密码 | 可选开启；支持系统生成 6 位密码或自定义 6-64 位密码，可随时重置或关闭；解锁页支持显示/隐藏密码并提示 12 小时免重复输入 |
 | 🔗 预览链接 | `GET /p/<code>` 返回存储的 HTML；配置预览域后主站只做 302 跳转；支持 Web Share API 时生成结果可直接分享 |
@@ -37,7 +37,7 @@
 | 💾 本地草稿 | 编辑页将未保存内容自动写入浏览器 `localStorage`；重新打开时提示恢复或丢弃，保存成功后清除 |
 | 👤 注册/登录 | 用户名 + 密码，scrypt 哈希，30 天签名 Cookie 会话；登录页支持同源 `next` 回跳 |
 | 🛡️ 账号安全 | 修改密码、退出所有设备、一次性恢复码找回、注销账号并删除页面 |
-| 📁 我的页面 | 登录后 `/my` 查看全部历史链接，支持按名称/code/标签搜索、按类型/状态/标签筛选、统计卡快捷筛选、收藏、按创建时间/名称/到期时间/最近更新/收藏优先/访问最多排序、复制、编辑、标签、调整有效期、重置密码、删除、批量管理与即将到期提醒 |
+| 📁 我的页面 | 登录后 `/my` 查看全部历史链接，支持按名称/code/标签搜索、按类型/状态/标签筛选、统计卡快捷筛选、收藏、按创建时间/名称/到期时间/最近更新/收藏优先/访问最多/最近访问排序、复制、编辑、标签、调整有效期、重置密码、删除、批量管理与即将到期提醒 |
 | 📊 访问统计 | 预览成功后累计访问次数，我的页面显示“访问 N 次”并支持按访问最多排序 |
 | 🧹 批量管理 | 我的页面可进入批量模式，对已加载页面批量复制预览链接、批量收藏、调整有效期或删除；仅作用于本人链接，单次最多 200 条 |
 | 🏷️ 页面命名 | 生成时可填名称（留空自动取 HTML `<title>` / URL 域名），之后可随时重命名 |
@@ -76,7 +76,7 @@
 
 “我的页面”还提供状态筛选（全部状态 / 即将到期 / 已加密 / 永久 / 单次 / 已收藏）和“3 天内到期”“已收藏”统计卡。状态筛选与类型、搜索、排序、分页可以组合使用；账户总统计始终按全部页面计算，不随筛选变化。到期提醒与统计不计入单次链接（单次链接单独显示“单次”徽标）。每条链接右上角的星标可收藏/取消收藏，收藏状态保存在账号记录中。
 
-每条链接会显示累计访问次数（含 304 缓存命中，HEAD 探测不计数）。普通链接的访问计数先聚合在内存，在打开“我的页面”、过期清扫或服务关闭时批量落盘；单次链接在首次成功预览时直接记录。这样既能让访问统计可见，又避免每次预览都同步写盘；进程被强制终止时，尚未落盘的普通链接计数可能丢失。
+每条链接会显示累计访问次数（含 304 缓存命中，HEAD 探测不计数）与最近访问时间。普通链接的访问计数和时间先聚合在内存，在打开“我的页面”、过期清扫或服务关闭时批量落盘；单次链接在首次成功预览时直接记录。这样既能让访问统计可见，又避免每次预览都同步写盘；进程被强制终止时，尚未落盘的普通链接计数可能丢失。
 
 “我的页面”中每条链接可设置最多 5 个标签；标签以 `#标签` 形式显示，点击即可按该标签搜索，也可用标签下拉框按标签精确筛选。搜索框同时匹配名称、code、类型和标签；清空标签即可移除。
 
@@ -180,7 +180,8 @@ proxy_set_header X-Forwarded-Proto $scheme;
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `DATA_DIR` | `/data` | 数据目录（本地运行请改成 `./data`） |
 | `BRAND_NAME` | `HTML 渲染器` | 页面标题/品牌名 |
-| `MAX_PASTE_BYTES` | `2097152` | 单页最大字节数（2 MB） |
+| `MAX_PASTE_BYTES` | `20971520` | 单页最大字节数（20 MB） |
+| `mem_limit` | `512m`（compose） | 容器内存上限；20 MB 单页上限需要 ≥ 512 MB 内存，若下调 `MAX_PASTE_BYTES` 可按比例降低 |
 | `TRUST_PROXY` | `1`（compose） | 是否信任 `X-Forwarded-For` / `CF-Connecting-IP` / `X-Forwarded-Host` / `X-Forwarded-Proto`；直接暴露公网时设为 `0` |
 | `FETCH_TIMEOUT_MS` | `12000` | 抓取远程 URL 的总超时（毫秒，所有重定向共享） |
 | `URL_FETCH_ENABLED` | `1` | 是否允许从 URL 抓取；设为 `0` 可关闭该功能 |
@@ -230,7 +231,7 @@ data/
 | POST | `/api/recover` | `{"username":"...","code":"...","newPassword":"..."}` | 用恢复码重置密码并登录 |
 | POST | `/api/account/delete` | `{"password":"...","confirmUsername":"..."}` | 注销账号并删除页面 |
 | GET | `/api/me` | — | 当前用户 |
-| GET | `/api/my?offset=&limit=&q=&type=&status=&tag=&sort=` | — | `{total, matched, sort, status, tag, tags, stats, items:[{code,editKey,size,createdAt,...}]}`；`tags` 为账户标签及数量；`status=all|expiring|password|permanent|once|starred`；`tag` 为精确标签筛选；`sort=newest|oldest|name|expiring|updated|starred|views`（默认 `newest`）；`stats` 含 `count/bytes/expiring/passwordProtected/singleUse/starred` |
+| GET | `/api/my?offset=&limit=&q=&type=&status=&tag=&sort=` | — | `{total, matched, sort, status, tag, tags, stats, items:[{code,editKey,size,createdAt,lastViewedAt,...}]}`；`tags` 为账户标签及数量；`status=all|expiring|password|permanent|once|starred`；`tag` 为精确标签筛选；`sort=newest|oldest|name|expiring|updated|starred|views|viewed`（默认 `newest`）；`stats` 含 `count/bytes/expiring/passwordProtected/singleUse/starred` |
 | POST | `/api/delete` | `{"code":"..."}` | 删除自己的记录，返回更新后的 `stats` |
 | POST | `/api/batch` | `{"action":"delete|expiry|star","codes":["..."],"expiry":"action=expiry 时必填","starred":"action=star 时必填"}` | 批量删除、调整有效期或收藏/取消收藏自己的链接；最多 200 个 code，返回 `requested/affected/skipped/stats` |
 | POST | `/api/star` | `{"code":"...","starred":true|false}` | 收藏/取消收藏自己的链接 |
@@ -290,7 +291,7 @@ npm run doctor -- --fix-orphans  # 索引加载无错误时清理孤儿 blob
 npm run reset-password -- <username> <newPassword>  # 管理员重置密码并吊销会话
 ```
 
-测试会启动真实 HTTP 服务并使用临时数据目录，覆盖：健康检查、gzip 压缩、匿名/登录生成、自定义编码与唯一性、预览、读取、保存与版本历史恢复、去重、并发去重、注册登录、我的页面搜索/排序（含最近更新/收藏优先/访问最多）/状态筛选、收藏、标签搜索与标签筛选、重命名、删除、有效期调整、批量删除/批量有效期/批量收藏/批量复制文本、访问次数统计、登录 next 回跳安全、编辑页草稿比较、并发单次切换、SSRF 拦截、IPv6 私网边界、端口白名单、重启索引重建、blob 引用计数/回收、旧数据迁移、改密/退出所有设备/恢复码/注销账号。CI 在 Node 18/20/22/24 上运行。
+测试会启动真实 HTTP 服务并使用临时数据目录，覆盖：健康检查、gzip 压缩、匿名/登录生成、自定义编码与唯一性、预览、读取、保存与版本历史恢复、去重、并发去重、注册登录、我的页面搜索/排序（含最近更新/收藏优先/访问最多/最近访问）/状态筛选、收藏、标签搜索与标签筛选、重命名、删除、有效期调整、批量删除/批量有效期/批量收藏/批量复制文本、访问次数统计、登录 next 回跳安全、编辑页草稿比较、并发单次切换、SSRF 拦截、IPv6 私网边界、端口白名单、重启索引重建、blob 引用计数/回收、旧数据迁移、改密/退出所有设备/恢复码/注销账号。CI 在 Node 18/20/22/24 上运行。
 
 ## 部署脚本
 
@@ -314,7 +315,7 @@ HOST=root@your-server ./deploy.sh
 - 密码使用 `crypto.scrypt`（N=16384）加盐哈希，会话 Cookie 为 `HttpOnly; SameSite=Lax`，HTTPS 下自动加 `Secure` 并使用 `__Host-` 前缀（host-only，降低子域 Cookie 注入风险）。改密、退出所有设备、恢复码重置都会递增 `sessionEpoch`，已有 token 立即失效；改密和管理员重置还会清空旧恢复码。
 - 恢复码在「账号安全」页面生成，只显示一次；每个恢复码只能使用一次。没有恢复码时，管理员可用 `npm run reset-password -- <username> <newPassword>` 重置并吊销旧会话。
 - 编辑密钥等同密码；匿名用户丢失后无法找回，登录用户可在「我的页面」查看。code 为 8 位、editKey 为 16 位，均由加密随机数生成。
-- URL 抓取做 SSRF 防护：DNS 只解析一次并固定到已校验 IP（防 DNS 重绑定），拦截 IPv4/IPv6 私网、回环、链路本地、元数据、NAT64、6to4、Teredo 等地址；默认只允许 80/443 端口，逐跳复验重定向，最多 5 跳、所有重定向共享 12 秒总超时、默认 2 MB；可用 `URL_FETCH_ENABLED=0` 完全关闭。
+- URL 抓取做 SSRF 防护：DNS 只解析一次并固定到已校验 IP（防 DNS 重绑定），拦截 IPv4/IPv6 私网、回环、链路本地、元数据、NAT64、6to4、Teredo 等地址；默认只允许 80/443 端口，逐跳复验重定向，最多 5 跳、所有重定向共享 12 秒总超时、解压后默认 20 MB（下载压缩体积上限 8 MB）；可用 `URL_FETCH_ENABLED=0` 完全关闭。
 - 按 IP 限流：生成（登录用户 200 次/小时、匿名 60 次/小时，身份分桶）、保存 300 次/小时、登录注册 30 次/15 分钟。
 - 数据备份只需打包 `data/`，但请妥善保管 `secret.key`。
 

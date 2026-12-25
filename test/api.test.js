@@ -222,6 +222,8 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.match(myPage.text, /收藏优先/);
     assert.match(myPage.text, /value="views"/);
     assert.match(myPage.text, /访问最多/);
+    assert.match(myPage.text, /value="viewed"/);
+    assert.match(myPage.text, /最近访问/);
     assert.match(myPage.text, /next=%2Fmy/);
     assert.match(myPage.text, /id="status"/);
     assert.match(myPage.text, /3 天内到期/);
@@ -1482,6 +1484,7 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     assert.equal(previewB.status, 200);
     const headB = await rawRequest('HEAD', baseUrl + '/p/' + b.json.code);
     assert.equal(headB.status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 5));
     const cachedA = await rawGet(baseUrl + '/p/' + a.json.code, {
       'If-None-Match': etagA,
     });
@@ -1512,11 +1515,17 @@ test('HTML 渲染器 API 冒烟测试', async (t) => {
     const viewsB = my.json.items.find((item) => item.code === b.json.code);
     assert.equal(viewsA.views, 4, '304 缓存命中也算成功预览');
     assert.equal(viewsB.views, 1);
+    assert.ok(viewsA.lastViewedAt);
+    assert.ok(viewsB.lastViewedAt);
 
     const sorted = await viewClient.json('/api/my?sort=views&limit=10');
     assert.equal(sorted.json.success, true, sorted.text);
     assert.equal(sorted.json.sort, 'views');
     assert.equal(sorted.json.items[0].code, a.json.code);
+    const recent = await viewClient.json('/api/my?sort=viewed&limit=10');
+    assert.equal(recent.json.success, true, recent.text);
+    assert.equal(recent.json.sort, 'viewed');
+    assert.equal(recent.json.items[0].code, a.json.code);
   });
 
   await t.test('URL 抓取拦截内网地址（SSRF）', async () => {

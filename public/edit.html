@@ -210,7 +210,7 @@ var historyList=document.getElementById("historyList");
 var historyCount=document.getElementById("historyCount");
 var restoreBusy=false;
 var historyFocusHash=null;
-var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||2097152;
+var maxBytes=Number((document.querySelector('meta[name="max-paste-bytes"]')||{}).content)||20971520;
 var warnBytes=Math.floor(maxBytes*0.9);
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
 function sts(m,t){HR.toast(m,t,2200)}
